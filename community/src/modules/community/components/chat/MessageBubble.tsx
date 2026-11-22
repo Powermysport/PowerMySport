@@ -70,14 +70,14 @@ function formatFileSize(bytes?: number): string {
 function ImageUploadingPlaceholder({ isOwn }: { isOwn: boolean }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl ${isOwn ? "bg-orange-400/40" : "bg-slate-200"}`}
+      className={`relative overflow-hidden rounded-2xl ${isOwn ? "bg-orange-400/40" : "bg-paper-deep"}`}
       style={{ width: "100%", maxWidth: 240, aspectRatio: "4/3" }}
       aria-label="Uploading image…"
     >
       <div className="absolute inset-0 animate-pulse" />
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-        <ImageIcon size={28} className={isOwn ? "text-orange-100/70" : "text-slate-400"} />
-        <span className={`text-xs font-medium ${isOwn ? "text-orange-100/80" : "text-slate-500"}`}>
+        <ImageIcon size={28} className={isOwn ? "text-orange-100/70" : "text-ink-muted"} />
+        <span className={`text-xs font-medium ${isOwn ? "text-orange-100/80" : "text-ink-muted"}`}>
           Uploading…
         </span>
         <div className="h-1 w-20 overflow-hidden rounded-full bg-white/20">
@@ -257,7 +257,7 @@ export const MessageBubble = memo(function MessageBubble({
             className={`flex h-5 w-5 items-center justify-center rounded-full border transition-colors ${
               isSelected
                 ? "bg-power-orange-solid border-power-orange-solid text-white"
-                : "border-slate-300 bg-white"
+                : "border-[#d9d3c8] bg-white"
             }`}
           >
             {isSelected && <Check size={12} strokeWidth={3} />}
@@ -275,7 +275,7 @@ export const MessageBubble = memo(function MessageBubble({
         {!isOwnMessage && isGroupConversation && (
           <div
             onClick={onClickName ? () => onClickName(message) : undefined}
-            className={`mb-1 mt-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700 ring-2 ring-white ${onClickName ? "cursor-pointer transition-opacity hover:opacity-80" : ""}`}
+            className={`bg-paper-deep text-ink-body mb-1 mt-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-white ${onClickName ? "cursor-pointer transition-opacity hover:opacity-80" : ""}`}
           >
             {senderAvatarChar}
           </div>
@@ -283,7 +283,7 @@ export const MessageBubble = memo(function MessageBubble({
 
         {/* Avatar for DM other's messages */}
         {!isOwnMessage && !isGroupConversation && (
-          <div className="mb-1 mt-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700 ring-2 ring-white">
+          <div className="bg-paper-deep text-ink-body mb-1 mt-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-white">
             {senderAvatarChar}
           </div>
         )}
@@ -337,7 +337,7 @@ export const MessageBubble = memo(function MessageBubble({
                 className={`mb-1.5 block w-full rounded-lg border-l-2 px-2 py-1 text-left text-xs leading-4 ${
                   isOwnMessage
                     ? "border-white/60 bg-white/15"
-                    : "border-power-orange/60 bg-slate-100"
+                    : "border-power-orange/60 bg-paper-deep"
                 }`}
               >
                 <span
@@ -349,7 +349,7 @@ export const MessageBubble = memo(function MessageBubble({
                 </span>
                 <span
                   className={`block truncate ${
-                    isOwnMessage ? "text-white/75" : "text-slate-600"
+                    isOwnMessage ? "text-white/75" : "text-ink-body"
                   } ${message.replyTo.isDeleted ? "italic opacity-70" : ""}`}
                 >
                   {message.replyTo.content}
@@ -392,12 +392,12 @@ export const MessageBubble = memo(function MessageBubble({
                   download={message.metadata?.fileName || undefined}
                   onClick={(event) => event.stopPropagation()}
                   className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition ${
-                    isOwnMessage ? "hover:bg-white/20" : "hover:bg-slate-100"
+                    isOwnMessage ? "hover:bg-white/20" : "hover:bg-paper-deep"
                   }`}
                 >
                   <span
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                      isOwnMessage ? "bg-white/25" : "bg-slate-200"
+                      isOwnMessage ? "bg-white/25" : "bg-paper-deep"
                     }`}
                   >
                     <FileText size={17} />
@@ -440,7 +440,7 @@ export const MessageBubble = memo(function MessageBubble({
             {/* ── Meta row: timestamp + receipts ── */}
             <div
               className={`mt-0.5 flex flex-wrap items-center gap-1 text-xs ${
-                isOwnMessage ? "justify-end text-orange-400/80" : "justify-start text-slate-400"
+                isOwnMessage ? "justify-end text-orange-400/80" : "text-ink-muted justify-start"
               } ${isImageMessage ? "px-0.5" : ""}`}
             >
               {message.isEdited && !message.isDeleted && (
@@ -465,7 +465,7 @@ export const MessageBubble = memo(function MessageBubble({
                     className={`flex h-6 items-center gap-0.5 rounded-full border px-1.5 text-xs transition ${
                       reaction.reactedByMe
                         ? "border-power-orange/50 text-power-orange-solid bg-wash"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        : "border-hairline text-ink-body hover:bg-paper-deep bg-white"
                     }`}
                   >
                     <span>{reaction.emoji}</span>
@@ -523,7 +523,7 @@ export const MessageBubble = memo(function MessageBubble({
             }`}
           >
             <div
-              className={`flex items-center gap-0.5 rounded-xl border border-slate-200/60 bg-white px-1 py-0.5 ${isOwnMessage ? "flex-row-reverse" : "flex-row"}`}
+              className={`border-hairline flex items-center gap-0.5 rounded-xl border bg-white px-1 py-0.5 ${isOwnMessage ? "flex-row-reverse" : "flex-row"}`}
             >
               {/* React */}
               {!message.isDeleted && (
@@ -531,7 +531,7 @@ export const MessageBubble = memo(function MessageBubble({
                   <button
                     type="button"
                     onClick={() => setShowReactionPicker(!showReactionPicker)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                    className="text-ink-muted hover:bg-paper-deep hover:text-ink-body flex h-7 w-7 items-center justify-center rounded-lg transition"
                     title="React"
                     aria-label="React"
                     aria-expanded={showReactionPicker}
@@ -554,8 +554,9 @@ export const MessageBubble = memo(function MessageBubble({
               {!message.isDeleted && onReply && (
                 <button
                   onClick={() => onReply(message)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                  className="text-ink-muted hover:bg-paper-deep hover:text-ink-body flex h-7 w-7 items-center justify-center rounded-lg transition"
                   title="Reply"
+                  aria-label="Reply"
                 >
                   <CornerUpLeft size={14} />
                 </button>
@@ -565,7 +566,7 @@ export const MessageBubble = memo(function MessageBubble({
               {!message.isDeleted && !isImageMessage && (
                 <button
                   onClick={() => onCopy(message)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                  className="text-ink-muted hover:bg-paper-deep hover:text-ink-body flex h-7 w-7 items-center justify-center rounded-lg transition"
                   title={isCopied ? "Copied!" : "Copy"}
                 >
                   {isCopied ? <Check size={14} className="text-turf-green" /> : <Copy size={14} />}
@@ -576,8 +577,9 @@ export const MessageBubble = memo(function MessageBubble({
               {!message.isDeleted && (
                 <button
                   onClick={() => onForward?.(message)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                  className="text-ink-muted hover:bg-paper-deep hover:text-ink-body flex h-7 w-7 items-center justify-center rounded-lg transition"
                   title="Forward"
+                  aria-label="Forward"
                 >
                   <Forward size={14} />
                 </button>
@@ -590,7 +592,7 @@ export const MessageBubble = memo(function MessageBubble({
                   className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
                     isPinned
                       ? "text-power-orange-solid bg-wash hover:bg-wash"
-                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                      : "text-ink-muted hover:bg-paper-deep hover:text-ink-body"
                   }`}
                   title={isPinned ? "Unpin" : "Pin"}
                 >
@@ -604,6 +606,7 @@ export const MessageBubble = memo(function MessageBubble({
                   onClick={() => onRetry(message)}
                   className="text-power-orange-solid hover:bg-wash flex h-7 w-7 items-center justify-center rounded-lg transition"
                   title="Retry"
+                  aria-label="Retry"
                 >
                   <RotateCcw size={14} />
                 </button>
@@ -614,7 +617,7 @@ export const MessageBubble = memo(function MessageBubble({
                 <button
                   onClick={() => onEdit(message)}
                   disabled={isMutating}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                  className="text-ink-muted hover:bg-paper-deep hover:text-ink-body flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-50"
                   title={isEditing ? "Editing…" : "Edit"}
                 >
                   <Pencil size={14} />
@@ -628,6 +631,7 @@ export const MessageBubble = memo(function MessageBubble({
                   disabled={isMutating}
                   className="flex h-7 w-7 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                   title="Delete"
+                  aria-label="Delete"
                 >
                   <Trash2 size={14} />
                 </button>

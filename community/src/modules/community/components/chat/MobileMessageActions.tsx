@@ -30,7 +30,7 @@ export function MobileMessageActions({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="fixed inset-0 z-[60] flex items-end bg-slate-900/40 p-0 sm:hidden"
+      className="bg-ink/40 fixed inset-0 z-[60] flex items-end p-0 sm:hidden"
       onClick={onClose}
     >
       <motion.div
@@ -42,16 +42,16 @@ export function MobileMessageActions({
         onClick={(event) => event.stopPropagation()}
       >
         {/* Drag handle */}
-        <div className="mx-auto mb-5 h-1.5 w-12 rounded-full bg-slate-300/80 shadow-inner" />
+        <div className="bg-paper-deep/60 mx-auto mb-5 h-1.5 w-12 rounded-full shadow-inner" />
 
-        <p className="mb-1 text-sm font-semibold text-slate-400">Message Options</p>
+        <p className="text-ink-muted mb-1 text-sm font-semibold">Message Options</p>
 
         <div className="mt-4 space-y-3">
           {/* React */}
           {!message.isDeleted && (
             <button
               onClick={onClose}
-              className="flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold text-slate-800 transition hover:bg-white active:scale-[0.98]"
+              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
             >
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-yellow-100 text-yellow-600">
                 <Smile size={18} strokeWidth={2.5} />
@@ -67,9 +67,9 @@ export function MobileMessageActions({
                 onCopy(message);
                 onClose();
               }}
-              className="flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold text-slate-800 transition hover:bg-white active:scale-[0.98]"
+              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
             >
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+              <div className="bg-paper-deep text-ink-body flex h-9 w-9 items-center justify-center rounded-full">
                 <Copy size={18} strokeWidth={2.5} />
               </div>
               Copy message
@@ -80,7 +80,7 @@ export function MobileMessageActions({
           {!message.isDeleted && (
             <button
               onClick={onClose}
-              className="flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold text-slate-800 transition hover:bg-white active:scale-[0.98]"
+              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
             >
               <div className="bg-paper-deep text-ink flex h-9 w-9 items-center justify-center rounded-md">
                 <Pin size={18} strokeWidth={2.5} />
@@ -96,7 +96,7 @@ export function MobileMessageActions({
                 onMarkUnread?.(message);
                 onClose();
               }}
-              className="flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold text-slate-800 transition hover:bg-white active:scale-[0.98]"
+              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
             >
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-100 text-green-600">
                 <BookmarkCheck size={18} strokeWidth={2.5} />
@@ -112,7 +112,7 @@ export function MobileMessageActions({
                 onRetry(message);
                 onClose();
               }}
-              className="flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold text-slate-800 transition hover:bg-white active:scale-[0.98]"
+              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
             >
               <div className="text-power-orange-solid bg-wash flex h-9 w-9 items-center justify-center rounded-full">
                 <RotateCcw size={18} strokeWidth={2.5} />
@@ -131,9 +131,9 @@ export function MobileMessageActions({
                   onClose();
                 }}
                 disabled={!isWithinMessageEditWindow(message.createdAt)}
-                className="flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold text-slate-800 transition hover:bg-white active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
+                className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                <div className="bg-paper-deep text-ink-body flex h-9 w-9 items-center justify-center rounded-full">
                   <Pencil size={18} strokeWidth={2.5} />
                 </div>
                 Edit message
@@ -159,7 +159,7 @@ export function MobileMessageActions({
 
         <button
           onClick={onClose}
-          className="mt-5 w-full rounded-2xl bg-slate-200/60 px-4 py-4 text-[15px] font-semibold text-slate-700 transition hover:bg-slate-200 active:scale-[0.98]"
+          className="bg-paper-deep/60 text-ink-body hover:bg-paper-deep mt-5 w-full rounded-2xl px-4 py-4 text-[15px] font-semibold transition active:scale-[0.98]"
         >
           Cancel
         </button>

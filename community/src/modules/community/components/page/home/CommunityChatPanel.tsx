@@ -350,7 +350,7 @@ export default function CommunityChatPanel({ page }: Props) {
       className={`chat-bg relative h-full min-h-0 min-w-0 flex-col overflow-hidden ${workspaceView === "CHAT" ? "flex" : "hidden md:flex"}`}
     >
       {/* ── Header ── */}
-      <div className="z-20 shrink-0 border-b border-slate-200/50 bg-white px-3 py-2.5 supports-[backdrop-filter]:bg-white sm:px-4">
+      <div className="border-hairline z-20 shrink-0 border-b bg-white px-3 py-2.5 supports-[backdrop-filter]:bg-white sm:px-4">
         <div className="flex items-center gap-3">
           {/* Back button (mobile only) */}
           <button
@@ -359,7 +359,7 @@ export default function CommunityChatPanel({ page }: Props) {
               setSidebarMode("INBOX");
               setWorkspaceView("DIRECTORY");
             }}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 active:bg-slate-200 md:hidden"
+            className="text-ink-body hover:bg-paper-deep active:bg-paper-deep inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition md:hidden"
             aria-label="Back"
           >
             <ChevronLeft size={22} strokeWidth={2.5} />
@@ -370,7 +370,7 @@ export default function CommunityChatPanel({ page }: Props) {
             onClick={() => setShowChatDetailsSidebar(!showChatDetailsSidebar)}
             className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-80"
           >
-            <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 text-sm font-semibold text-slate-700 ring-2 ring-white">
+            <div className="bg-paper-deep text-ink-body inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-semibold ring-2 ring-white">
               {selectedConversationPhotoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -384,12 +384,12 @@ export default function CommunityChatPanel({ page }: Props) {
             </div>
 
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-[15px] font-semibold leading-tight tracking-tight text-slate-900">
+              <h2 className="text-ink truncate text-[15px] font-semibold leading-tight tracking-tight">
                 {selectedConversationDisplayName}
               </h2>
-              <p className="mt-0.5 text-xs font-medium text-slate-500">
+              <p className="text-ink-muted mt-0.5 text-xs font-medium">
                 {lastSeenText ? (
-                  <span className="text-slate-600">{lastSeenText}</span>
+                  <span className="text-ink-body">{lastSeenText}</span>
                 ) : isGroup ? (
                   "Group chat"
                 ) : (
@@ -404,7 +404,7 @@ export default function CommunityChatPanel({ page }: Props) {
             {isGroup && (
               <button
                 onClick={() => setShowGroupMembersPanel(!showGroupMembersPanel)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 active:bg-slate-200"
+                className="text-ink-body hover:bg-paper-deep active:bg-paper-deep inline-flex h-9 w-9 items-center justify-center rounded-full transition"
                 aria-label={showGroupMembersPanel ? "Hide members" : "Show members"}
               >
                 {showGroupMembersPanel ? (
@@ -491,7 +491,7 @@ export default function CommunityChatPanel({ page }: Props) {
                       </button>
                       <button
                         onClick={handleRejectRequest}
-                        className="rounded-md border border-slate-200 bg-white px-4 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
+                        className="border-hairline text-ink-body hover:bg-paper-deep rounded-md border bg-white px-4 py-1.5 text-sm font-semibold transition active:scale-[0.98]"
                       >
                         Decline
                       </button>
@@ -534,19 +534,19 @@ export default function CommunityChatPanel({ page }: Props) {
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="z-10 shrink-0 overflow-hidden border-b border-slate-200/50 bg-slate-50/90"
+            className="border-hairline bg-paper-deep/60 z-10 shrink-0 overflow-hidden border-b"
           >
             <div className="flex items-center justify-between gap-3 px-4 py-2">
               <div className="flex min-w-0 items-center gap-2">
                 <Pin size={12} className="text-power-orange-solid fill-power-orange shrink-0" />
-                <p className="truncate text-xs font-medium text-slate-700">
+                <p className="text-ink-body truncate text-xs font-medium">
                   <span className="text-power-orange-solid mr-1 font-semibold">Pinned:</span>
                   {messages.find((m) => m.id === pinnedMessageId)?.content || "Pinned message"}
                 </p>
               </div>
               <button
                 onClick={() => void pinGroupMessage(pinnedMessageId)}
-                className="shrink-0 rounded-full p-1 text-slate-400 transition hover:bg-slate-200 hover:text-slate-600"
+                className="text-ink-muted hover:bg-paper-deep hover:text-ink-body shrink-0 rounded-full p-1 transition"
               >
                 <X size={14} />
               </button>
@@ -570,7 +570,7 @@ export default function CommunityChatPanel({ page }: Props) {
               exit={{ opacity: 0, y: -8 }}
               className="flex justify-center py-3"
             >
-              <div className="flex items-center gap-2 rounded-md border border-slate-200/60 bg-white px-4 py-1.5 text-xs font-medium text-slate-500">
+              <div className="border-hairline text-ink-muted flex items-center gap-2 rounded-md border bg-white px-4 py-1.5 text-xs font-medium">
                 <Loader2 className="text-power-orange-solid h-3.5 w-3.5 animate-spin" />
                 Loading older messages…
               </div>
@@ -600,14 +600,14 @@ export default function CommunityChatPanel({ page }: Props) {
                 isActiveSearchMatch
                   ? "ring-power-orange/50 rounded-2xl ring-2 ring-offset-1 transition-all"
                   : isSearchMatch
-                    ? "rounded-2xl ring-1 ring-slate-300 ring-offset-1 transition-all"
+                    ? "rounded-2xl ring-1 ring-[#d9d3c8] ring-offset-1 transition-all"
                     : undefined
               }
             >
               {showDateSeparator && (
                 <div className="flex items-center gap-3 py-3">
                   <div className="bg-hairline h-px flex-1" />
-                  <span className="shrink-0 rounded-md border border-slate-200/50 bg-white px-3 py-1 text-xs font-semibold tracking-wide text-slate-500">
+                  <span className="border-hairline text-ink-muted shrink-0 rounded-md border bg-white px-3 py-1 text-xs font-semibold tracking-wide">
                     {new Date(message.createdAt).toLocaleDateString("en-IN", {
                       day: "numeric",
                       month: "long",
@@ -693,18 +693,18 @@ export default function CommunityChatPanel({ page }: Props) {
               transition={{ duration: 0.2 }}
               className="mt-2 flex items-end justify-start gap-2"
             >
-              <div className="inline-flex items-center gap-2 rounded-xl rounded-bl-sm border border-slate-200/60 bg-white px-4 py-2.5">
+              <div className="border-hairline inline-flex items-center gap-2 rounded-xl rounded-bl-sm border bg-white px-4 py-2.5">
                 <div className="flex items-center gap-1.5">
                   <span
-                    className="h-1.5 w-1.5 animate-pulse rounded-full bg-slate-400"
+                    className="bg-ink-muted h-1.5 w-1.5 animate-pulse rounded-full"
                     style={{ animationDelay: "0ms" }}
                   />
                   <span
-                    className="h-1.5 w-1.5 animate-pulse rounded-full bg-slate-400"
+                    className="bg-ink-muted h-1.5 w-1.5 animate-pulse rounded-full"
                     style={{ animationDelay: "150ms" }}
                   />
                   <span
-                    className="h-1.5 w-1.5 animate-pulse rounded-full bg-slate-400"
+                    className="bg-ink-muted h-1.5 w-1.5 animate-pulse rounded-full"
                     style={{ animationDelay: "300ms" }}
                   />
                 </div>
@@ -733,7 +733,7 @@ export default function CommunityChatPanel({ page }: Props) {
                 </div>
                 <button
                   onClick={handleCancelEditMessage}
-                  className="rounded-full p-1 text-slate-400 transition hover:bg-slate-200/50 hover:text-slate-600"
+                  className="text-ink-muted hover:bg-paper-deep/60 hover:text-ink-body rounded-full p-1 transition"
                 >
                   <X size={16} />
                 </button>
@@ -749,12 +749,12 @@ export default function CommunityChatPanel({ page }: Props) {
                   if (e.key === "Escape") handleCancelEditMessage();
                 }}
                 rows={2}
-                className="focus:border-power-orange focus:ring-power-orange/10 w-full resize-none rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm transition focus:bg-white focus:outline-none focus:ring-4"
+                className="focus:border-power-orange focus:ring-power-orange/10 border-hairline w-full resize-none rounded-lg border bg-white px-4 py-2.5 text-sm transition focus:bg-white focus:outline-none focus:ring-4"
               />
               <div className="mt-2 flex justify-end gap-2">
                 <button
                   onClick={handleCancelEditMessage}
-                  className="rounded-md border border-slate-200 bg-white px-4 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
+                  className="border-hairline text-ink-body hover:bg-paper-deep rounded-md border bg-white px-4 py-1.5 text-sm font-semibold transition active:scale-[0.98]"
                 >
                   Cancel
                 </button>
@@ -772,7 +772,7 @@ export default function CommunityChatPanel({ page }: Props) {
       </AnimatePresence>
 
       {/* ── Composer ── */}
-      <div className="z-20 shrink-0 border-t border-slate-200/40 bg-white px-3 py-2.5 supports-[backdrop-filter]:bg-white sm:px-4">
+      <div className="border-hairline z-20 shrink-0 border-t bg-white px-3 py-2.5 supports-[backdrop-filter]:bg-white sm:px-4">
         {/* Hidden file input */}
         {/* One picker for both kinds. Two buttons that both opened a file
             dialog read as duplicates; which dialog you wanted was a decision
@@ -807,10 +807,10 @@ export default function CommunityChatPanel({ page }: Props) {
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               className="mb-2.5"
             >
-              <div className="relative inline-block rounded-xl border border-slate-200/80 bg-white/50 p-1">
+              <div className="border-hairline relative inline-block rounded-xl border bg-white/50 p-1">
                 <button
                   onClick={() => setPendingImageFile(null)}
-                  className="bg-ink absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-white text-white transition hover:bg-slate-700 active:scale-90"
+                  className="bg-ink hover:bg-ink absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-white text-white transition active:scale-90"
                 >
                   <X size={12} />
                 </button>
@@ -828,20 +828,20 @@ export default function CommunityChatPanel({ page }: Props) {
         {/* Announcement notice: says why the composer is disabled, rather
             than leaving a greyed-out box with no explanation. */}
         {isAnnouncementGroup && !canPinInGroup ? (
-          <div className="mb-2 flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
-            <Megaphone size={14} className="shrink-0 text-slate-500" />
+          <div className="bg-paper-deep text-ink-body mb-2 flex items-center gap-2 rounded-lg px-3 py-2 text-xs">
+            <Megaphone size={14} className="text-ink-muted shrink-0" />
             Only admins can post in this group.
           </div>
         ) : null}
 
         {/* Replying-to bar */}
         {replyingTo ? (
-          <div className="border-power-orange mb-2 flex items-start gap-2 rounded-lg border-l-2 bg-slate-50 px-3 py-2">
+          <div className="border-power-orange bg-paper-deep mb-2 flex items-start gap-2 rounded-lg border-l-2 px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="text-power-orange-solid text-xs font-semibold">
                 Replying to {replyingTo.senderDisplayName}
               </p>
-              <p className="truncate text-xs text-slate-600">
+              <p className="text-ink-body truncate text-xs">
                 {replyingTo.type === "IMAGE" ? "Photo" : replyingTo.content}
               </p>
             </div>
@@ -849,7 +849,7 @@ export default function CommunityChatPanel({ page }: Props) {
               type="button"
               onClick={() => setReplyingTo(null)}
               aria-label="Cancel reply"
-              className="shrink-0 rounded p-1 text-slate-400 transition hover:bg-slate-200 hover:text-slate-600"
+              className="text-ink-muted hover:bg-paper-deep hover:text-ink-body shrink-0 rounded p-1 transition"
             >
               <X size={14} />
             </button>
@@ -864,7 +864,7 @@ export default function CommunityChatPanel({ page }: Props) {
               type="button"
               onClick={() => setShowEmojiPicker(!showEmojiPicker)}
               disabled={!canSendSelectedConversationMessage}
-              className="hover:text-power-orange-solid inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+              className="hover:text-power-orange-solid text-ink-muted hover:bg-paper-deep inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="Emoji"
             >
               <Smile size={20} strokeWidth={2} />
@@ -900,7 +900,7 @@ export default function CommunityChatPanel({ page }: Props) {
               }
               disabled={!canSendSelectedConversationMessage || isUploadingImage}
               rows={textareaRows}
-              className="focus:border-power-orange/50 focus:ring-power-orange/10 focus:ring-3 w-full resize-none rounded-xl border border-slate-200/80 bg-slate-50/60 px-4 py-2 text-sm leading-relaxed transition-all focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              className="focus:border-power-orange/50 focus:ring-power-orange/10 focus:ring-3 border-hairline bg-paper-deep/60 w-full resize-none rounded-xl border px-4 py-2 text-sm leading-relaxed transition-all focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               style={{
                 maxHeight: "9rem",
                 overflowY: textareaRows >= 5 ? "auto" : "hidden",
@@ -914,7 +914,7 @@ export default function CommunityChatPanel({ page }: Props) {
             disabled={!canSendSelectedConversationMessage || isSending || isUploadingImage}
             onClick={() => imageInputRef.current?.click()}
             aria-label="Attach a photo or file"
-            className="hover:text-power-orange-solid inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+            className="hover:text-power-orange-solid text-ink-muted hover:bg-paper-deep inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isUploadingImage ? (
               <RotateCcw size={18} className="text-power-orange-solid animate-spin" />
@@ -932,7 +932,7 @@ export default function CommunityChatPanel({ page }: Props) {
             className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 ${
               isRecording
                 ? "bg-red-50 text-red-600"
-                : "hover:text-power-orange-solid text-slate-500 hover:bg-slate-100"
+                : "hover:text-power-orange-solid text-ink-muted hover:bg-paper-deep"
             }`}
           >
             {isRecording ? <Square size={16} /> : <Mic size={19} strokeWidth={2} />}
@@ -1011,14 +1011,14 @@ export default function CommunityChatPanel({ page }: Props) {
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
-            className="absolute bottom-0 left-0 right-0 z-30 flex gap-2 border-t border-slate-200 bg-white p-3"
+            className="border-hairline absolute bottom-0 left-0 right-0 z-30 flex gap-2 border-t bg-white p-3"
           >
             <button
               onClick={() => {
                 setIsMessageSelectionMode(false);
                 setSelectedMessageIds([]);
               }}
-              className="flex-1 rounded-lg border border-slate-200 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+              className="border-hairline text-ink-body hover:bg-paper-deep flex-1 rounded-lg border py-2 text-sm font-semibold transition"
             >
               Cancel
             </button>

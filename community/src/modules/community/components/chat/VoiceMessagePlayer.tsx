@@ -108,7 +108,7 @@ export function VoiceMessagePlayer({
   // The played portion is brand orange on both sides; only the unplayed track
   // changes, so it stays legible against each bubble background.
   const playedBar = "bg-power-orange";
-  const pendingBar = isOwnMessage ? "bg-orange-200" : "bg-slate-300";
+  const pendingBar = isOwnMessage ? "bg-orange-200" : "bg-paper-deep";
 
   return (
     <div className="flex w-fit items-center gap-2.5 py-0.5 pr-1">
@@ -124,7 +124,7 @@ export function VoiceMessagePlayer({
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] ${
           isOwnMessage
             ? "bg-power-orange-solid text-white"
-            : "bg-slate-200 text-slate-700 hover:bg-slate-300"
+            : "bg-paper-deep text-ink-body hover:bg-paper-deep"
         }`}
       >
         {isPlaying ? (

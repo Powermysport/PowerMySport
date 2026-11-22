@@ -75,7 +75,7 @@ export default function ChatDetailsSidebar({ page }: Props) {
                   setShowChatDetailsSidebar(false);
                 }
               }}
-              className="absolute inset-0 z-40 bg-slate-900/40 xl:hidden"
+              className="bg-ink/40 absolute inset-0 z-40 xl:hidden"
             />
             <motion.section
               initial={{ opacity: 0, x: 28 }}
@@ -86,7 +86,7 @@ export default function ChatDetailsSidebar({ page }: Props) {
             >
               {/* Close button */}
               <div className="flex flex-none items-center justify-between px-4 pb-2 pt-4">
-                <h3 className="text-sm font-normal text-slate-600">
+                <h3 className="text-ink-body text-sm font-normal">
                   {isViewingMember ? "Contact Info" : isGroup ? "Group Info" : "Contact Info"}
                 </h3>
                 <button
@@ -97,7 +97,7 @@ export default function ChatDetailsSidebar({ page }: Props) {
                       setShowChatDetailsSidebar(false);
                     }
                   }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/60 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
+                  className="border-hairline text-ink-muted hover:bg-paper-deep hover:text-ink inline-flex h-8 w-8 items-center justify-center rounded-full border bg-white transition"
                   aria-label={isViewingMember ? "Back" : "Close"}
                 >
                   <X size={15} />
@@ -105,7 +105,7 @@ export default function ChatDetailsSidebar({ page }: Props) {
               </div>
 
               {/* Profile Header */}
-              <div className="flex flex-none flex-col items-center border-b border-slate-100 px-4 pb-5 pt-3">
+              <div className="border-hairline flex flex-none flex-col items-center border-b px-4 pb-5 pt-3">
                 <button
                   onClick={() => {
                     const imgToEnlarge =
@@ -114,7 +114,7 @@ export default function ChatDetailsSidebar({ page }: Props) {
                         : selectedConversationPhotoUrl;
                     if (imgToEnlarge) setEnlargedImage(imgToEnlarge);
                   }}
-                  className={`flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-slate-100 text-2xl font-semibold text-slate-600 ring-4 ring-white ${
+                  className={`bg-paper-deep text-ink-body flex h-20 w-20 items-center justify-center overflow-hidden rounded-full text-2xl font-semibold ring-4 ring-white ${
                     (isViewingMember && selectedMemberProfile?.photoUrl) ||
                     selectedConversationPhotoUrl
                       ? "cursor-pointer transition hover:opacity-90"
@@ -130,7 +130,7 @@ export default function ChatDetailsSidebar({ page }: Props) {
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <UserCircle2 size={40} className="text-slate-400" />
+                      <UserCircle2 size={40} className="text-ink-muted" />
                     )
                   ) : selectedConversationPhotoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -144,14 +144,14 @@ export default function ChatDetailsSidebar({ page }: Props) {
                   )}
                 </button>
 
-                <h2 className="mt-3 text-center text-lg font-semibold tracking-tight text-slate-900">
+                <h2 className="text-ink mt-3 text-center text-lg font-semibold tracking-tight">
                   {isViewingMember && selectedMemberProfile
                     ? selectedMemberProfile.displayName
                     : selectedConversationDisplayName}
                 </h2>
 
                 {!isGroup && !isViewingMember && (
-                  <p className="mt-0.5 text-sm text-slate-500">
+                  <p className="text-ink-muted mt-0.5 text-sm">
                     {selectedConversation.otherParticipant.isIdentityPublic
                       ? "Public profile"
                       : "Anonymous profile"}
@@ -160,7 +160,7 @@ export default function ChatDetailsSidebar({ page }: Props) {
 
                 {isViewingMember && selectedMemberProfile && (
                   <div className="mt-2 flex w-full flex-col items-center">
-                    <p className="text-sm text-slate-500">
+                    <p className="text-ink-muted text-sm">
                       {selectedMemberProfile.isIdentityPublic ? "Public profile" : "Alias only"}
                     </p>
                     <button
@@ -175,8 +175,8 @@ export default function ChatDetailsSidebar({ page }: Props) {
 
                 {isGroup && !isViewingMember && selectedConversation.group && (
                   <div className="mt-1.5 flex items-center gap-1.5">
-                    <Users size={13} className="text-slate-400" />
-                    <span className="text-sm font-medium text-slate-600">
+                    <Users size={13} className="text-ink-muted" />
+                    <span className="text-ink-body text-sm font-medium">
                       {selectedConversation.group.memberCount} members
                     </span>
                   </div>
@@ -187,8 +187,8 @@ export default function ChatDetailsSidebar({ page }: Props) {
                   !isViewingMember &&
                   selectedConversation.otherParticipant.lastSeenAt && (
                     <div className="mt-2 flex items-center gap-1.5">
-                      <Clock3 size={12} className="text-slate-400" />
-                      <p className="capitalize-first text-sm text-slate-500">
+                      <Clock3 size={12} className="text-ink-muted" />
+                      <p className="capitalize-first text-ink-muted text-sm">
                         {formatLastSeen(selectedConversation.otherParticipant.lastSeenAt)}
                       </p>
                     </div>
@@ -197,15 +197,15 @@ export default function ChatDetailsSidebar({ page }: Props) {
 
               {/* ── DM or Member Profile Details ── */}
               {(!isGroup || isViewingMember) && (
-                <div className="flex-none space-y-3 border-b border-slate-100 px-4 py-4">
+                <div className="border-hairline flex-none space-y-3 border-b px-4 py-4">
                   {/* Role */}
                   <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50">
-                      <BadgeCheck size={16} className="text-slate-500" />
+                    <div className="bg-paper-deep flex h-8 w-8 items-center justify-center rounded-lg">
+                      <BadgeCheck size={16} className="text-ink-muted" />
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-slate-400">Role</p>
-                      <p className="text-sm font-medium text-slate-800">
+                      <p className="text-ink-muted text-xs font-semibold">Role</p>
+                      <p className="text-ink text-sm font-medium">
                         {isViewingMember && selectedMemberProfile
                           ? selectedMemberProfile.role === "Coach"
                             ? "Coach"
@@ -217,12 +217,12 @@ export default function ChatDetailsSidebar({ page }: Props) {
 
                   {/* Privacy */}
                   <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50">
-                      <Shield size={16} className="text-slate-500" />
+                    <div className="bg-paper-deep flex h-8 w-8 items-center justify-center rounded-lg">
+                      <Shield size={16} className="text-ink-muted" />
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-slate-400">Privacy</p>
-                      <p className="text-sm font-medium text-slate-800">
+                      <p className="text-ink-muted text-xs font-semibold">Privacy</p>
+                      <p className="text-ink text-sm font-medium">
                         {isViewingMember && selectedMemberProfile
                           ? selectedMemberProfile.isIdentityPublic
                             ? "Public identity"
@@ -236,14 +236,12 @@ export default function ChatDetailsSidebar({ page }: Props) {
 
                   {isViewingMember && selectedMemberProfile?.city && (
                     <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50">
-                        <MapPin size={16} className="text-slate-500" />
+                      <div className="bg-paper-deep flex h-8 w-8 items-center justify-center rounded-lg">
+                        <MapPin size={16} className="text-ink-muted" />
                       </div>
                       <div>
-                        <p className="text-xs font-semibold text-slate-400">Location</p>
-                        <p className="text-sm font-medium text-slate-800">
-                          {selectedMemberProfile.city}
-                        </p>
+                        <p className="text-ink-muted text-xs font-semibold">Location</p>
+                        <p className="text-ink text-sm font-medium">{selectedMemberProfile.city}</p>
                       </div>
                     </div>
                   )}
@@ -254,13 +252,13 @@ export default function ChatDetailsSidebar({ page }: Props) {
               {isGroup && selectedConversation.group && (
                 <div className="flex min-h-0 flex-1 flex-col">
                   {/* Group info */}
-                  <div className="flex-none border-b border-slate-100 px-4 py-3">
-                    <div className="flex items-center gap-2 text-sm text-slate-500">
-                      <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium">
+                  <div className="border-hairline flex-none border-b px-4 py-3">
+                    <div className="text-ink-muted flex items-center gap-2 text-sm">
+                      <span className="border-hairline bg-paper-deep inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium">
                         {selectedConversation.group.sport || "General"}
                       </span>
                       {selectedConversation.group.city && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium">
+                        <span className="border-hairline bg-paper-deep inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium">
                           <MapPin size={10} />
                           {selectedConversation.group.city}
                         </span>
@@ -271,9 +269,7 @@ export default function ChatDetailsSidebar({ page }: Props) {
                   {/* Members list */}
                   <div className="flex-none px-4 pb-1 pt-3">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-semibold text-slate-800">
-                        Members ({membersCount})
-                      </h4>
+                      <h4 className="text-ink text-sm font-semibold">Members ({membersCount})</h4>
                       <button
                         onClick={() => {
                           if (page.setSidebarMode) page.setSidebarMode("TOOLS");
@@ -303,20 +299,20 @@ export default function ChatDetailsSidebar({ page }: Props) {
               )}
 
               {/* ── Action Buttons ── */}
-              <div className="flex-none space-y-2 border-t border-slate-100 px-4 py-4">
+              <div className="border-hairline flex-none space-y-2 border-t px-4 py-4">
                 {/* Mute */}
                 <button
                   onClick={() => handleToggleMuteConversation(selectedConversation.id)}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                  className="text-ink-body hover:bg-paper-deep flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition"
                 >
                   {isMuted ? (
                     <>
-                      <Bell size={16} className="text-slate-500" />
+                      <Bell size={16} className="text-ink-muted" />
                       Unmute Notifications
                     </>
                   ) : (
                     <>
-                      <BellOff size={16} className="text-slate-500" />
+                      <BellOff size={16} className="text-ink-muted" />
                       Mute Notifications
                     </>
                   )}

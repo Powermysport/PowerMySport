@@ -35,10 +35,10 @@ export default function ConversationSearchBar({
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
       transition={{ duration: 0.15 }}
-      className="z-10 shrink-0 overflow-hidden border-b border-slate-200/50 bg-white"
+      className="border-hairline z-10 shrink-0 overflow-hidden border-b bg-white"
     >
       <div className="flex items-center gap-2 px-3 py-2">
-        <Search size={15} className="shrink-0 text-slate-400" />
+        <Search size={15} className="text-ink-muted shrink-0" />
         <input
           ref={inputRef}
           value={query}
@@ -51,10 +51,10 @@ export default function ConversationSearchBar({
             if (e.key === "Escape") onClose();
           }}
           placeholder="Search in conversation…"
-          className="flex-1 bg-transparent text-sm text-slate-800 placeholder-slate-400 focus:outline-none"
+          className="text-ink placeholder:text-ink-muted flex-1 bg-transparent text-sm focus:outline-none"
         />
         {query.trim() && (
-          <span className="shrink-0 text-xs font-medium tabular-nums text-slate-500">
+          <span className="text-ink-muted shrink-0 text-xs font-medium tabular-nums">
             {matchCount === 0 ? "No results" : `${currentMatchIndex + 1} / ${matchCount}`}
           </span>
         )}
@@ -62,14 +62,14 @@ export default function ConversationSearchBar({
           <div className="flex items-center gap-0.5">
             <button
               onClick={onPrev}
-              className="rounded-full p-1 text-slate-500 transition hover:bg-slate-100"
+              className="text-ink-muted hover:bg-paper-deep rounded-full p-1 transition"
               aria-label="Previous match"
             >
               <ChevronUp size={14} />
             </button>
             <button
               onClick={onNext}
-              className="rounded-full p-1 text-slate-500 transition hover:bg-slate-100"
+              className="text-ink-muted hover:bg-paper-deep rounded-full p-1 transition"
               aria-label="Next match"
             >
               <ChevronDown size={14} />
@@ -78,7 +78,7 @@ export default function ConversationSearchBar({
         )}
         <button
           onClick={onClose}
-          className="rounded-full p-1 text-slate-500 transition hover:bg-slate-100"
+          className="text-ink-muted hover:bg-paper-deep rounded-full p-1 transition"
           aria-label="Close search"
         >
           <X size={15} />

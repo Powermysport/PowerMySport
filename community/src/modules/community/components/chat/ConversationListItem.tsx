@@ -154,7 +154,7 @@ export const ConversationListItem = memo(function ConversationListItem({
                   aria-label={`Options for ${conversationName}`}
                   aria-haspopup="menu"
                   aria-expanded={showContextMenu}
-                  className="text-ink-muted hover:bg-paper-deep hover:text-ink flex h-9 w-9 items-center justify-center rounded-md transition-colors duration-200 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                  className="text-ink-muted hover:bg-paper-deep hover:text-ink flex h-11 w-11 items-center justify-center rounded-md transition-colors duration-200 focus-visible:opacity-100 md:h-9 md:w-9 md:opacity-0 md:group-hover:opacity-100"
                   style={{ opacity: showContextMenu ? 1 : undefined }}
                 >
                   <MoreHorizontal size={16} aria-hidden="true" />
