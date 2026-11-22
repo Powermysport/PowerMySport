@@ -2,7 +2,7 @@ import { useState } from "react";
 import CommunityDialog from "@/modules/community/components/CommunityDialog";
 
 interface ReportModalProps {
-  targetType: "MESSAGE" | "GROUP" | "EXPERIENCE";
+  targetType: "MESSAGE" | "GROUP" | "EXPERIENCE" | "POST" | "ANSWER";
   targetId: string;
   isSubmitting: boolean;
   onClose: () => void;
@@ -13,6 +13,8 @@ const TARGET_LABELS: Record<ReportModalProps["targetType"], string> = {
   GROUP: "group",
   MESSAGE: "message",
   EXPERIENCE: "experience",
+  POST: "question",
+  ANSWER: "answer",
 };
 
 const REASONS = [

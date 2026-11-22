@@ -25,6 +25,9 @@ import { redirectToMainLogin } from "@/lib/auth/redirect";
 import { hasAuthToken } from "@/lib/auth/token";
 import { getCommunitySocket, qnaPostRoom, subscribeToCommunityRoom } from "@/lib/realtime/socket";
 import { toast } from "@/lib/toast";
+import { useConfirm } from "@/modules/community/hooks/useConfirm";
+import { useReportModal } from "@/modules/community/hooks/useReportModal";
+import { ReportModal } from "@/modules/community/components/chat/ReportModal";
 import AuthorAvatar from "@/modules/community/components/page/AuthorAvatar";
 
 /** Kept small on purpose — most threads never need a second page, and a long
@@ -56,6 +59,15 @@ export default function QnAPostDetailClient({
   initialData?: CommunityPostDetailResponse | null;
 }) {
   const router = useRouter();
+  const [confirm, confirmDialog] = useConfirm();
+  const {
+    reportModal,
+    setReportModal,
+    isSubmittingReport,
+    handleOpenReportModal,
+    handleSubmitReportWrapper,
+  } = useReportModal();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [isLoading, setIsLoading] = useState(!initialData);
   const [isLoadingMoreAnswers, setIsLoadingMoreAnswers] = useState(false);
@@ -128,6 +140,13 @@ export default function QnAPostDetailClient({
   };
 
   const removeComment = async (answerId: string, comment: CommunityAnswerComment) => {
+    const confirmed = await confirm({
+      title: "Delete this comment?",
+      description: "It will be removed for everyone. This cannot be undone.",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     try {
       await communityService.deleteAnswerComment(comment.id);
       setAnswers((current) =>
@@ -206,6 +225,7 @@ export default function QnAPostDetailClient({
           setIsLoadingMoreAnswers(true);
         } else if (!hasContentRef.current) {
           setIsLoading(true);
+          setLoadFailed(false);
         }
 
         const data = await communityService.getPostDetails(postId, targetPage, ANSWERS_PER_PAGE);
@@ -219,6 +239,9 @@ export default function QnAPostDetailClient({
         setAnswerPage(targetPage);
         setHasMoreAnswers(targetPage < (data.pagination?.totalPages || 0));
       } catch (error) {
+        // With nothing on screen yet, say the load failed rather than letting
+        // the page claim the question does not exist.
+        if (!hasContentRef.current) setLoadFailed(true);
         toast.error(error instanceof Error ? error.message : "Failed to load question");
       } finally {
         setIsLoading(false);
@@ -456,6 +479,15 @@ export default function QnAPostDetailClient({
       return;
     }
 
+    const confirmed = await confirm({
+      title: "Delete this question?",
+      description:
+        "The question and every answer and comment on it will be removed permanently. This cannot be undone.",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     try {
       setIsMutatingPost(true);
       await communityService.deletePost(post.id);
@@ -525,6 +557,15 @@ export default function QnAPostDetailClient({
   };
 
   const removeAnswer = async (answer: CommunityAnswer) => {
+    const confirmed = await confirm({
+      title: "Delete your answer?",
+      description:
+        "It will be removed permanently, with its votes and comments. This cannot be undone.",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     try {
       setIsMutatingAnswerId(answer.id);
       await communityService.deleteAnswer(answer.id);
@@ -550,32 +591,13 @@ export default function QnAPostDetailClient({
       redirectToMainLogin();
       return;
     }
-    toast("Report this content?", {
-      action: {
-        label: "Report",
-        onClick: () => {
-          const proceed = async () => {
-            try {
-              await communityService.reportContent({
-                targetType,
-                targetId,
-                reason: "Spam or abuse",
-              });
-              toast.success("Report submitted");
-            } catch (error) {
-              toast.error(error instanceof Error ? error.message : "Failed to submit report");
-            }
-          };
-          void proceed();
-        },
-      },
-    });
+    handleOpenReportModal(targetType, targetId);
   };
 
   const voteBtn =
-    "text-ink-muted hover:text-ink flex h-10 w-10 items-center justify-center rounded-md transition-colors duration-200 hover:bg-paper-deep disabled:opacity-50";
+    "text-ink-muted hover:text-ink flex h-11 w-11 items-center justify-center rounded-md transition-colors duration-200 hover:bg-paper-deep disabled:opacity-50";
   const textLink =
-    "text-ink decoration-ink/30 hover:decoration-ink inline-flex items-center gap-1.5 text-sm font-semibold underline underline-offset-4 transition-colors duration-200 disabled:opacity-60";
+    "text-ink decoration-ink/30 hover:decoration-ink inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline underline-offset-4 transition-colors duration-200 disabled:opacity-60";
   const fieldCls =
     "text-ink placeholder:text-ink-muted w-full rounded-md border border-[#d9d3c8] bg-white px-4 py-3 text-base leading-relaxed transition-colors duration-200 hover:border-ink/45 focus:border-ink focus:outline-none disabled:bg-paper-deep disabled:text-ink-muted";
   const primaryBtn =
@@ -592,6 +614,31 @@ export default function QnAPostDetailClient({
         <div className="bg-ink/10 h-10 w-3/4 animate-pulse rounded-sm" />
         <div className="bg-ink/10 h-4 w-full animate-pulse rounded-sm" />
         <div className="bg-ink/10 h-4 w-5/6 animate-pulse rounded-sm" />
+      </div>
+    );
+  }
+
+  if (!post && loadFailed) {
+    return (
+      <div role="alert" className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6">
+        <div className="bg-paper-deep rounded-3xl px-6 py-16 text-center">
+          <p className="font-editorial text-ink text-4xl font-light">
+            Could not load this question.
+          </p>
+          <p className="text-ink-body mx-auto mt-3 max-w-[44ch] text-base leading-relaxed">
+            Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setIsLoading(true);
+              void loadDetails();
+            }}
+            className={`${primaryBtn} mt-7`}
+          >
+            Try again
+          </button>
+        </div>
       </div>
     );
   }
@@ -638,7 +685,7 @@ export default function QnAPostDetailClient({
       </div>
 
       <article className="mt-6 flex gap-4 sm:gap-8">
-        <div className="flex w-10 shrink-0 flex-col items-center pt-1">
+        <div className="flex w-11 shrink-0 flex-col items-center pt-1">
           <button
             type="button"
             onClick={() => void vote("POST", post.id, 1)}
@@ -653,7 +700,12 @@ export default function QnAPostDetailClient({
               className={post.myVote === 1 ? "fill-power-orange" : ""}
             />
           </button>
-          <span className="text-ink text-base font-semibold tabular-nums">{post.voteScore}</span>
+          <span
+            className="text-ink text-base font-semibold tabular-nums"
+            aria-label={`${post.voteScore} votes`}
+          >
+            {post.voteScore.toLocaleString("en-IN")}
+          </span>
           <button
             type="button"
             onClick={() => void vote("POST", post.id, -1)}
@@ -677,6 +729,7 @@ export default function QnAPostDetailClient({
                 value={postTitleDraft}
                 onChange={(event) => setPostTitleDraft(event.target.value)}
                 aria-label="Question title"
+                maxLength={500}
                 className={`${fieldCls} font-editorial text-2xl`}
                 placeholder="Question title"
               />
@@ -684,6 +737,7 @@ export default function QnAPostDetailClient({
                 value={postBodyDraft}
                 onChange={(event) => setPostBodyDraft(event.target.value)}
                 aria-label="Question details"
+                maxLength={2000}
                 rows={6}
                 className={fieldCls}
                 placeholder="Question details"
@@ -720,7 +774,7 @@ export default function QnAPostDetailClient({
                   ) : null}
                 </p>
               ) : null}
-              <h1 className="font-editorial text-ink mt-2 text-balance text-4xl font-light leading-[1.1] sm:text-5xl">
+              <h1 className="font-editorial text-ink mt-2 text-balance text-4xl font-light leading-[1.1] [overflow-wrap:anywhere] sm:text-5xl">
                 {post.title}
               </h1>
               <p className="text-ink-body mt-6 max-w-[65ch] whitespace-pre-wrap break-words text-lg leading-relaxed">
@@ -743,7 +797,9 @@ export default function QnAPostDetailClient({
                 }
                 size={36}
               />
-              <span className="text-ink text-base font-semibold">{postAuthorName}</span>
+              <span className="text-ink text-base font-semibold [overflow-wrap:anywhere]">
+                {postAuthorName}
+              </span>
               {post.author.isVerifiedExpert ? (
                 <span className="text-ink-body">{post.author.expertTitle} (verified)</span>
               ) : null}
@@ -769,7 +825,7 @@ export default function QnAPostDetailClient({
                   type="button"
                   onClick={() => void removePost()}
                   disabled={isMutatingPost}
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-700 underline decoration-red-700/30 underline-offset-4 transition-colors duration-200 hover:decoration-red-700 disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-red-700 underline decoration-red-700/30 underline-offset-4 transition-colors duration-200 hover:decoration-red-700 disabled:opacity-60"
                 >
                   <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" /> Delete
                 </button>
@@ -784,7 +840,7 @@ export default function QnAPostDetailClient({
           <h2 id="qna-answers" className="font-editorial text-ink text-3xl font-light sm:text-4xl">
             {sortedAnswers.length === 0
               ? "No answers yet"
-              : `${post.answerCount} ${post.answerCount === 1 ? "answer" : "answers"}`}
+              : `${post.answerCount.toLocaleString("en-IN")} ${post.answerCount === 1 ? "answer" : "answers"}`}
           </h2>
           {sortedAnswers.length > 1 ? (
             <p className="text-ink-muted text-sm">Most helpful first</p>
@@ -811,7 +867,7 @@ export default function QnAPostDetailClient({
                         : "border-hairline border-b py-8"
                     }`}
                   >
-                    <div className="flex w-10 shrink-0 flex-col items-center">
+                    <div className="flex w-11 shrink-0 flex-col items-center">
                       <button
                         type="button"
                         onClick={() => void vote("ANSWER", answer.id, 1)}
@@ -826,8 +882,11 @@ export default function QnAPostDetailClient({
                           className={answer.myVote === 1 ? "fill-power-orange" : ""}
                         />
                       </button>
-                      <span className="text-ink text-sm font-semibold tabular-nums">
-                        {answer.voteScore}
+                      <span
+                        className="text-ink text-sm font-semibold tabular-nums"
+                        aria-label={`${answer.voteScore} votes`}
+                      >
+                        {answer.voteScore.toLocaleString("en-IN")}
                       </span>
                       <button
                         type="button"
@@ -865,7 +924,7 @@ export default function QnAPostDetailClient({
                           size={36}
                         />
                         <div className="min-w-0 text-sm">
-                          <p className="text-ink text-base font-semibold">
+                          <p className="text-ink text-base font-semibold [overflow-wrap:anywhere]">
                             {answerAuthorName}
                             {answer.author.isVerifiedExpert ? (
                               <span className="text-ink-body ml-2 text-sm font-normal">
@@ -883,6 +942,7 @@ export default function QnAPostDetailClient({
                             value={editingAnswerDraft}
                             onChange={(event) => setEditingAnswerDraft(event.target.value)}
                             aria-label="Edit your answer"
+                            maxLength={5000}
                             rows={5}
                             className={fieldCls}
                             placeholder="Share your answer"
@@ -940,7 +1000,7 @@ export default function QnAPostDetailClient({
                               type="button"
                               onClick={() => void removeAnswer(answer)}
                               disabled={isMutatingAnswerId === answer.id}
-                              className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-700 underline decoration-red-700/30 underline-offset-4 transition-colors duration-200 hover:decoration-red-700 disabled:opacity-60"
+                              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-red-700 underline decoration-red-700/30 underline-offset-4 transition-colors duration-200 hover:decoration-red-700 disabled:opacity-60"
                             >
                               <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" /> Delete
                             </button>
@@ -969,7 +1029,7 @@ export default function QnAPostDetailClient({
                         <button
                           type="button"
                           onClick={() => void reportTarget("ANSWER", answer.id)}
-                          className="text-ink-muted hover:text-ink ml-auto inline-flex items-center gap-1.5 text-sm font-medium transition-colors duration-200"
+                          className="text-ink-muted hover:text-ink ml-auto inline-flex min-h-11 items-center gap-1.5 text-sm font-medium transition-colors duration-200"
                         >
                           <Flag size={13} strokeWidth={1.5} aria-hidden="true" />
                           Report
@@ -994,7 +1054,7 @@ export default function QnAPostDetailClient({
                                   type="button"
                                   onClick={() => void removeComment(answer.id, comment)}
                                   aria-label="Delete comment"
-                                  className="text-ink-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors duration-200 hover:bg-red-50 hover:text-red-700"
+                                  className="text-ink-muted flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors duration-200 hover:bg-red-50 hover:text-red-700"
                                 >
                                   <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
                                 </button>
@@ -1065,6 +1125,7 @@ export default function QnAPostDetailClient({
         </label>
         <textarea
           id="qna-answer-draft"
+          maxLength={5000}
           value={answerDraft}
           onChange={(event) => setAnswerDraft(event.target.value)}
           rows={6}
@@ -1113,10 +1174,22 @@ export default function QnAPostDetailClient({
             <span className="text-ink text-base font-medium">Post anonymously</span>
           </label>
           <span className="text-ink-muted text-sm tabular-nums">
-            {answerDraft.length} characters
+            {answerDraft.length.toLocaleString("en-IN")} / 5,000
           </span>
         </div>
       </section>
+
+      {reportModal ? (
+        <ReportModal
+          targetType={reportModal.targetType}
+          targetId={reportModal.targetId}
+          isSubmitting={isSubmittingReport}
+          onClose={() => setReportModal(null)}
+          onSubmit={handleSubmitReportWrapper}
+        />
+      ) : null}
+
+      {confirmDialog}
     </div>
   );
 }

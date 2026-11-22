@@ -6,13 +6,13 @@ import { communityService } from "@/modules/community/services/community";
 
 export function useReportModal() {
   const [reportModal, setReportModal] = useState<{
-    targetType: "MESSAGE" | "GROUP" | "EXPERIENCE";
+    targetType: "MESSAGE" | "GROUP" | "EXPERIENCE" | "POST" | "ANSWER";
     targetId: string;
   } | null>(null);
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
   const handleOpenReportModal = (
-    targetType: "MESSAGE" | "GROUP" | "EXPERIENCE",
+    targetType: "MESSAGE" | "GROUP" | "EXPERIENCE" | "POST" | "ANSWER",
     targetId: string
   ) => {
     setReportModal({ targetType, targetId });
