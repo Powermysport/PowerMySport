@@ -1,8 +1,37 @@
-import { motion, AnimatePresence } from "framer-motion";
-import { Search, X, Users, MessageSquare, ArrowRight, Loader2 } from "lucide-react";
+"use client";
+
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Search, X } from "lucide-react";
+import CommunityDialog from "@/modules/community/components/CommunityDialog";
 import type { CommunityPageViewModel } from "@/modules/community/hooks/useCommunityPage";
 
+/** Photo, or the first grapheme of the name when there is none or it fails to load. */
+function ResultAvatar({ name, photoUrl }: { name: string; photoUrl?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const initial = (Array.from((name || "?").trim())[0] ?? "?").toLocaleUpperCase();
+  return (
+    <span className="bg-paper-deep text-ink-muted flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-base font-semibold">
+      {photoUrl && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photoUrl}
+          alt=""
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        initial
+      )}
+    </span>
+  );
+}
+
+/**
+ * Find someone to message, or a group to join, from the inbox. Built on the
+ * shared dialog shell (it was a hand-rolled slate overlay with no dialog role,
+ * no focus handling and 28px buttons).
+ */
 export function ChatAddModal({
   isOpen,
   onClose,
@@ -16,166 +45,130 @@ export function ChatAddModal({
 }) {
   const router = useRouter();
 
-  if (!isOpen) return null;
-
   const isGroup = mode === "GROUPS";
   const searchQuery = isGroup ? page.groupSearchQuery : page.playerSearchQuery;
   const setSearchQuery = isGroup ? page.setGroupSearchQuery : page.setPlayerSearchQuery;
   const isSearching = isGroup ? page.isSearchingGroups : page.isSearchingPlayers;
-
   const results = isGroup ? page.groupResults || [] : page.playerSearchResults || [];
+  const hasQuery = searchQuery.trim().length > 0;
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0 bg-slate-900/40"
+    <CommunityDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title={isGroup ? "Find a group" : "Find a person"}
+      kicker={isGroup ? "Join a community chat" : "Start a conversation"}
+      maxWidthClassName="max-w-md"
+    >
+      <div
+        role="search"
+        className="focus-within:border-ink hover:border-ink/45 flex items-center rounded-md border border-[#d9d3c8] bg-white transition-colors duration-200"
+      >
+        <Search size={16} className="text-ink-muted ml-4 shrink-0" aria-hidden="true" />
+        <input
+          autoFocus
+          type="search"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          aria-label={isGroup ? "Search communities" : "Search people"}
+          placeholder={isGroup ? "Search communities" : "Search people by name"}
+          className="text-ink placeholder:text-ink-muted h-12 w-full bg-transparent px-3 text-base outline-none"
         />
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <h3 className="text-lg font-semibold text-slate-900">
-              {isGroup ? "Find a group" : "Search Users"}
-            </h3>
-            <button
-              onClick={onClose}
-              className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Search Body */}
-          <div className="p-5">
-            <div className="relative mb-6">
-              <Search
-                size={16}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                autoFocus
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={isGroup ? "Search communities..." : "Search for users..."}
-                className="focus:border-power-orange/50 focus:ring-power-orange/10 w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-10 text-sm transition focus:bg-white focus:outline-none focus:ring-2"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-600"
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-
-            {searchQuery ? (
-              <div className="flex max-h-[300px] flex-col gap-2 overflow-y-auto">
-                <div className="mb-1 flex items-center justify-between px-1">
-                  <p className="text-xs font-semibold text-slate-500">Results</p>
-                  {isSearching && (
-                    <Loader2 size={12} className="text-power-orange-solid animate-spin" />
-                  )}
-                </div>
-
-                {results.length === 0 && !isSearching && (
-                  <p className="py-4 text-center text-sm text-slate-500">No results found.</p>
-                )}
-
-                {results.map((result: any) => {
-                  const id = isGroup ? result.id : result.userId;
-                  const name = isGroup ? result.name : result.displayName;
-                  const subtitle = isGroup
-                    ? `${result.memberCount ?? 0} members`
-                    : result.city || result.sport || "Community member";
-                  const photoUrl = isGroup ? result.bannerUrl : result.photoUrl;
-
-                  return (
-                    <div
-                      key={id}
-                      className="flex items-center justify-between gap-3 rounded-xl p-2 transition hover:bg-slate-50"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        {photoUrl ? (
-                          <img
-                            src={photoUrl}
-                            alt={name}
-                            className="h-10 w-10 shrink-0 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-semibold text-slate-700">
-                            {name?.charAt(0) || "?"}
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
-                          <p className="truncate text-xs text-slate-500">{subtitle}</p>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => {
-                          if (isGroup) {
-                            if (result.isMember) {
-                              const conv = page.getGroupConversationByGroupId(id);
-                              if (conv) page.handleOpenConversation(conv.id);
-                            } else {
-                              page.handleJoinGroup(id);
-                            }
-                          } else {
-                            page.handleStartConversation(id, { name });
-                          }
-                          onClose();
-                        }}
-                        className={`shrink-0 rounded-md px-4 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
-                          isGroup && !result.isMember
-                            ? "bg-power-orange-solid text-white hover:bg-indigo-700"
-                            : "hover:bg-ink bg-slate-900 text-white"
-                        }`}
-                      >
-                        {isGroup ? (result.isMember ? "Chat" : "Join") : "Chat"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-8 text-center">
-                <div className="text-power-orange-solid bg-paper-deep mb-4 inline-flex h-12 w-12 items-center justify-center rounded-md">
-                  {isGroup ? <Users size={24} /> : <MessageSquare size={24} />}
-                </div>
-                <p className="mb-2 text-[15px] font-semibold text-slate-700">
-                  {isGroup ? "Find your community" : "Connect with parents"}
-                </p>
-                <p className="mb-6 max-w-[280px] text-sm text-slate-500">
-                  {isGroup
-                    ? "Search for existing groups or discover new communities to join."
-                    : "Search for specific users to start a conversation with."}
-                </p>
-
-                <button
-                  onClick={() => {
-                    onClose();
-                    router.push("/discover");
-                  }}
-                  className="hover:bg-ink flex items-center gap-2 rounded-md bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98]"
-                >
-                  Discover {isGroup ? "Groups" : "Users"}
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            )}
-          </div>
-        </motion.div>
+        {searchQuery ? (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            aria-label="Clear search"
+            className="text-ink-muted hover:text-ink flex h-12 w-12 shrink-0 items-center justify-center transition-colors duration-200"
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
-    </AnimatePresence>
+
+      {hasQuery ? (
+        <div className="mt-5" aria-live="polite">
+          {isSearching ? (
+            <p className="text-ink-muted text-sm">Searching</p>
+          ) : results.length === 0 ? (
+            <p className="text-ink-body py-4 text-base">No results. Try a different name.</p>
+          ) : (
+            <ul className="border-hairline max-h-[50dvh] overflow-y-auto border-t">
+              {results.map((result: any) => {
+                // People results carry `id`; the old `userId` was undefined, so Chat started
+                // a conversation with nobody and every row shared one React key.
+                const id: string = result.id;
+                const name = isGroup ? result.name : result.displayName;
+                const memberCount = Number(result.memberCount ?? 0);
+                const subtitle = isGroup
+                  ? `${memberCount.toLocaleString("en-IN")} ${memberCount === 1 ? "member" : "members"}`
+                  : result.city || result.sports?.[0] || "Community member";
+                const photoUrl = isGroup ? result.bannerUrl : result.photoUrl;
+                const action = isGroup && !result.isMember ? "Join" : "Chat";
+
+                return (
+                  <li
+                    key={id}
+                    className="border-hairline flex items-center justify-between gap-3 border-b py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ResultAvatar name={name} photoUrl={photoUrl} />
+                      <div className="min-w-0">
+                        <p className="text-ink truncate text-base font-semibold" title={name}>
+                          {name}
+                        </p>
+                        <p className="text-ink-muted truncate text-sm">{subtitle}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`${action} ${name}`}
+                      onClick={() => {
+                        if (isGroup) {
+                          if (result.isMember) {
+                            const conversation = page.getGroupConversationByGroupId(id);
+                            if (conversation) page.handleOpenConversation(conversation.id);
+                          } else {
+                            page.handleJoinGroup(id);
+                          }
+                        } else {
+                          page.handleStartConversation(id, { name });
+                        }
+                        onClose();
+                      }}
+                      className={`btn-motion inline-flex min-h-11 shrink-0 items-center rounded-md px-5 text-base font-semibold text-white ${
+                        action === "Join"
+                          ? "bg-power-orange-solid hover:bg-indigo-700"
+                          : "bg-ink hover:bg-ink-hover"
+                      }`}
+                    >
+                      {action}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <div className="mt-6">
+          <p className="text-ink-body text-base leading-relaxed">
+            {isGroup
+              ? "Search for a group by name, or browse every community in Discover."
+              : "Search for a person by name to message them, or browse parents in Discover."}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              router.push("/discover");
+            }}
+            className="text-ink decoration-ink/30 hover:decoration-ink mt-2 inline-flex min-h-11 items-center text-base font-semibold underline underline-offset-4 transition-colors duration-200"
+          >
+            {isGroup ? "Browse groups in Discover" : "Browse people in Discover"}
+          </button>
+        </div>
+      )}
+    </CommunityDialog>
   );
 }

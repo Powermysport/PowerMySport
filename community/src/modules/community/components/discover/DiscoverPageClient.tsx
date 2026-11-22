@@ -75,7 +75,6 @@ export default function DiscoverPageClient() {
 
   const [photoLightbox, setPhotoLightbox] = useState<{ url: string; name: string } | null>(null);
 
-  const [showFilters, setShowFilters] = useState(false);
   const [selectedSport, setSelectedSport] = useState<string>(initialSport);
   const [selectedCity, setSelectedCity] = useState<string>("All");
 

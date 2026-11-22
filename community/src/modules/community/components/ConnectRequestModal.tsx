@@ -3,6 +3,7 @@
 import type { ConnectRequestState } from "@/modules/community/hooks/useConnectRequest";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { useDialogFocus } from "@/modules/community/hooks/useDialogFocus";
 import { createPortal } from "react-dom";
 
 /** Mirrors REQUEST_MESSAGE_MIN / MAX in the server's conversations.ts. */
@@ -39,6 +40,10 @@ function Dialog({
   const titleId = useId();
   const hintId = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Always open while mounted. Keeps Tab inside, locks page scroll behind it
+  // and gives focus back to the button that opened it.
+  useDialogFocus(true, panelRef);
 
   useEffect(() => {
     textareaRef.current?.focus();
@@ -62,12 +67,14 @@ function Dialog({
       onClick={() => !submitting && cancel()}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={hintId}
         onClick={(event) => event.stopPropagation()}
-        className="bg-paper w-full max-w-lg rounded-t-3xl p-6 sm:rounded-3xl sm:p-8"
+        className="bg-paper w-full max-w-lg rounded-t-3xl p-6 outline-none sm:rounded-3xl sm:p-8"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id={titleId} className="font-editorial text-ink text-4xl font-light leading-[1.08]">

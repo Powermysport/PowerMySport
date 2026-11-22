@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
@@ -8,6 +8,7 @@ import { blogService } from "@/modules/community/services/blog";
 import { BlogAuthorProfile, SocialLinks } from "@/modules/community/types";
 import { toast } from "@/lib/toast";
 import { SOCIAL_META } from "@/modules/community/utils/socialLinks";
+import { useDialogFocus } from "@/modules/community/hooks/useDialogFocus";
 import AuthorAvatar from "./AuthorAvatar";
 
 interface EditProfileModalProps {
@@ -38,6 +39,9 @@ export default function EditProfileModal({
   const [saving, setSaving] = useState(false);
   const [touched, setTouched] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Focus in, Tab trapped, page scroll locked, focus restored on close.
+  useDialogFocus(isOpen, panelRef);
 
   useEffect(() => setMounted(true), []);
 
@@ -108,8 +112,10 @@ export default function EditProfileModal({
             onClick={onClose}
           >
             <div
+              ref={panelRef}
+              tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
-              className="bg-paper flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
+              className="bg-paper flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl outline-none sm:rounded-3xl"
             >
               <div className="flex items-start justify-between gap-4 px-6 pt-7 sm:px-8 sm:pt-8">
                 <h2
@@ -154,6 +160,7 @@ export default function EditProfileModal({
                     <input
                       id="edit-username"
                       value={username}
+                      maxLength={30}
                       onChange={(event) => setUsername(event.target.value.toLowerCase())}
                       aria-invalid={usernameInvalid}
                       aria-describedby="edit-username-hint"

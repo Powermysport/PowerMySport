@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useDialogFocus } from "@/modules/community/hooks/useDialogFocus";
 
 interface Props {
   isOpen: boolean;
@@ -30,6 +31,11 @@ export default function ConfirmActionModal({
   onConfirm,
   onCancel,
 }: Props) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Focus lands on Cancel (the first control), Tab stays inside, and focus goes
+  // back to the button that opened it.
+  useDialogFocus(isOpen, panelRef);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -48,11 +54,13 @@ export default function ConfirmActionModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="bg-ink/50 fixed inset-0 z-[200]"
+            className="bg-ink/50 fixed inset-0 z-[500]"
             onClick={isLoading ? undefined : onCancel}
           />
-          <div className="pointer-events-none fixed inset-0 z-[201] flex items-center justify-center p-4">
+          <div className="pointer-events-none fixed inset-0 z-[501] flex items-center justify-center p-4">
             <motion.div
+              ref={panelRef}
+              tabIndex={-1}
               role="alertdialog"
               aria-modal="true"
               aria-labelledby="confirm-action-title"
@@ -61,7 +69,7 @@ export default function ConfirmActionModal({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-paper pointer-events-auto w-full max-w-sm rounded-2xl p-6"
+              className="bg-paper pointer-events-auto w-full max-w-sm rounded-2xl p-6 outline-none"
             >
               <h3
                 id="confirm-action-title"

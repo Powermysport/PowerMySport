@@ -1,8 +1,9 @@
 "use client";
 
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
+import { useDialogFocus } from "@/modules/community/hooks/useDialogFocus";
 
 interface CommunityDialogProps {
   isOpen: boolean;
@@ -35,6 +36,11 @@ export default function CommunityDialog({
   footer,
   maxWidthClassName = "max-w-lg",
 }: CommunityDialogProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Focus moves in on open, Tab stays inside, the page behind stops scrolling,
+  // and focus returns to the opener on close.
+  useDialogFocus(isOpen, panelRef);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -67,8 +73,10 @@ export default function CommunityDialog({
             className="fixed inset-0 z-[201] flex items-end justify-center sm:items-center sm:p-6"
           >
             <div
+              ref={panelRef}
+              tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
-              className={`bg-paper flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl ${maxWidthClassName}`}
+              className={`bg-paper flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl outline-none sm:rounded-3xl ${maxWidthClassName}`}
             >
               <div className="flex items-start justify-between gap-4 px-6 pt-7 sm:px-8 sm:pt-8">
                 <div className="min-w-0">
