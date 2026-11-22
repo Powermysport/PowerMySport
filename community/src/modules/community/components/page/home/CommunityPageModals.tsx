@@ -69,6 +69,14 @@ export default function CommunityPageModals({ page }: Props) {
             onRetry={retryFailedMessage}
             onEdit={handleBeginEditMessage}
             onDelete={handleDeleteMessage}
+            onReact={(message, emoji) => void page.handleReactToMessage(message, emoji)}
+            // Only offered where the server accepts it: a group the person can post in.
+            onPin={
+              page.selectedConversation?.conversationType === "GROUP" &&
+              page.selectedConversation.group?.canPost !== false
+                ? (message) => void page.pinGroupMessage(message.id)
+                : undefined
+            }
             onMarkUnread={() => {
               if (mobileActionMessage.conversationId) {
                 page.handleMarkConversationAsUnread(mobileActionMessage.conversationId);

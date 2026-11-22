@@ -14,6 +14,9 @@ interface Props {
   onNext: () => void;
 }
 
+const iconBtn =
+  "text-ink-muted hover:bg-paper-deep hover:text-ink flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors duration-200";
+
 export default function ConversationSearchBar({
   query,
   matchCount,
@@ -29,59 +32,57 @@ export default function ConversationSearchBar({
     inputRef.current?.focus();
   }, []);
 
+  const hasQuery = query.trim().length > 0;
+
   return (
     <motion.div
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
       transition={{ duration: 0.15 }}
-      className="border-hairline z-10 shrink-0 overflow-hidden border-b bg-white"
+      role="search"
+      className="border-hairline bg-paper z-10 shrink-0 overflow-hidden border-b"
     >
-      <div className="flex items-center gap-2 px-3 py-2">
-        <Search size={15} className="text-ink-muted shrink-0" />
+      <div className="flex items-center gap-1 px-3 py-1">
+        <Search size={16} className="text-ink-muted ml-1 shrink-0" aria-hidden="true" />
         <input
           ref={inputRef}
+          type="search"
           value={query}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
+              e.preventDefault();
               if (e.shiftKey) onPrev();
               else onNext();
             }
             if (e.key === "Escape") onClose();
           }}
-          placeholder="Search in conversation…"
-          className="text-ink placeholder:text-ink-muted flex-1 bg-transparent text-sm focus:outline-none"
+          aria-label="Search in this conversation"
+          placeholder="Search in conversation"
+          className="text-ink placeholder:text-ink-muted h-11 min-w-0 flex-1 bg-transparent px-2 text-base focus:outline-none"
         />
-        {query.trim() && (
-          <span className="text-ink-muted shrink-0 text-xs font-medium tabular-nums">
-            {matchCount === 0 ? "No results" : `${currentMatchIndex + 1} / ${matchCount}`}
+        {hasQuery && (
+          <span
+            role="status"
+            className="text-ink-muted shrink-0 text-sm tabular-nums"
+            aria-live="polite"
+          >
+            {matchCount === 0 ? "No results" : `${currentMatchIndex + 1} of ${matchCount}`}
           </span>
         )}
         {matchCount > 0 && (
-          <div className="flex items-center gap-0.5">
-            <button
-              onClick={onPrev}
-              className="text-ink-muted hover:bg-paper-deep rounded-full p-1 transition"
-              aria-label="Previous match"
-            >
-              <ChevronUp size={14} />
+          <>
+            <button type="button" onClick={onPrev} className={iconBtn} aria-label="Previous match">
+              <ChevronUp size={18} aria-hidden="true" />
             </button>
-            <button
-              onClick={onNext}
-              className="text-ink-muted hover:bg-paper-deep rounded-full p-1 transition"
-              aria-label="Next match"
-            >
-              <ChevronDown size={14} />
+            <button type="button" onClick={onNext} className={iconBtn} aria-label="Next match">
+              <ChevronDown size={18} aria-hidden="true" />
             </button>
-          </div>
+          </>
         )}
-        <button
-          onClick={onClose}
-          className="text-ink-muted hover:bg-paper-deep rounded-full p-1 transition"
-          aria-label="Close search"
-        >
-          <X size={15} />
+        <button type="button" onClick={onClose} className={iconBtn} aria-label="Close search">
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
     </motion.div>

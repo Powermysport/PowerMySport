@@ -14,6 +14,8 @@ type ConversationListItemProps = {
   onToggleMute: (conversationId: string) => void;
   isSelectMode?: boolean;
   onToggleSelect?: (conversationId: string) => void;
+  /** The signed-in user, to tell a request they sent from one sent to them. */
+  currentUserId?: string;
 };
 
 export const ConversationListItem = memo(function ConversationListItem({
@@ -26,6 +28,7 @@ export const ConversationListItem = memo(function ConversationListItem({
   onToggleMute,
   isSelectMode,
   onToggleSelect,
+  currentUserId,
 }: ConversationListItemProps) {
   const [showContextMenu, setShowContextMenu] = useState(false);
   const contextMenuRef = useRef<HTMLDivElement>(null);
@@ -43,10 +46,17 @@ export const ConversationListItem = memo(function ConversationListItem({
   // Truncate last message
   // Full text goes to the DOM and CSS `truncate` clips it to the row. A JS
   // slice cut by UTF-16 units, which splits emoji, and ignored the width.
-  const lastMessageText =
-    conversation.status === "PENDING"
-      ? "Sent you a message request"
-      : conversation.latestMessage?.content || "No messages yet";
+  // A pending request is either one you sent or one sent to you. Every pending
+  // row used to say "Sent you a message request" and carry a "New" badge, even
+  // when you were the one waiting.
+  const isPending = conversation.status === "PENDING";
+  const sentByMe =
+    isPending && Boolean(currentUserId) && conversation.requestedBy === currentUserId;
+  const lastMessageText = isPending
+    ? sentByMe
+      ? "Request sent, waiting for a reply"
+      : "Sent you a message request"
+    : conversation.latestMessage?.content || "No messages yet";
 
   useEffect(() => {
     if (!showContextMenu) return;
@@ -126,7 +136,7 @@ export const ConversationListItem = memo(function ConversationListItem({
                 {isMuted && (
                   <BellOff size={12} aria-label="Muted" className="text-ink-muted shrink-0" />
                 )}
-                {conversation.status === "PENDING" && (
+                {isPending && !sentByMe && (
                   <span className="bg-wash text-ink shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold">
                     New
                   </span>

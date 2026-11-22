@@ -1,6 +1,10 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { Copy, RotateCcw, Pencil, Trash2, Smile, Pin, BookmarkCheck } from "lucide-react";
+import { BookmarkCheck, Copy, Pencil, Pin, RotateCcw, Smile, Trash2 } from "lucide-react";
 import type { ConversationMessage } from "@/modules/community/types";
+import { useDialogFocus } from "@/modules/community/hooks/useDialogFocus";
 import { isWithinMessageEditWindow } from "../../utils/chatUtils";
 
 type MobileMessageActionsProps = {
@@ -12,8 +16,24 @@ type MobileMessageActionsProps = {
   onEdit: (message: ConversationMessage) => void;
   onDelete: (message: ConversationMessage) => void;
   onMarkUnread?: (message: ConversationMessage) => void;
+  /** Reacting and pinning were buttons that only closed this sheet. */
+  onReact?: (message: ConversationMessage, emoji: string) => void;
+  /** Only passed where the person may pin (a group they can post in). */
+  onPin?: (message: ConversationMessage) => void;
 };
 
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+const rowCls =
+  "text-ink hover:bg-paper-deep flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-base font-semibold transition-colors duration-200 disabled:opacity-50";
+const iconCls =
+  "bg-paper-deep text-ink-body flex h-9 w-9 shrink-0 items-center justify-center rounded-md";
+
+/**
+ * The bottom sheet a long press on a message opens on a phone. It is a modal
+ * dialog, so it moves focus in, closes on Escape and returns focus; and every
+ * row does what it says (React and Pin used to just close the sheet).
+ */
 export function MobileMessageActions({
   message,
   profileUserId,
@@ -23,143 +43,140 @@ export function MobileMessageActions({
   onEdit,
   onDelete,
   onMarkUnread,
+  onReact,
+  onPin,
 }: MobileMessageActionsProps) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(true, sheetRef);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const isMine = message.senderId === profileUserId;
+  const run = (action: () => void) => () => {
+    action();
+    onClose();
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="bg-ink/40 fixed inset-0 z-[60] flex items-end p-0 sm:hidden"
+      className="bg-ink/50 fixed inset-0 z-[220] flex items-end p-0 sm:hidden"
       onClick={onClose}
     >
       <motion.div
+        ref={sheetRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Message options"
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
-        transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="w-full rounded-t-[32px] border-t border-white/60 bg-white px-5 pb-8 pt-4 supports-[backdrop-filter]:bg-white"
+        transition={{ type: "spring", damping: 28, stiffness: 260 }}
+        className="bg-paper w-full rounded-t-2xl px-4 pb-6 pt-3 outline-none"
         onClick={(event) => event.stopPropagation()}
       >
-        {/* Drag handle */}
-        <div className="bg-paper-deep/60 mx-auto mb-5 h-1.5 w-12 rounded-full shadow-inner" />
+        <div className="bg-hairline mx-auto mb-3 h-1 w-10 rounded-sm" aria-hidden="true" />
 
-        <p className="text-ink-muted mb-1 text-sm font-semibold">Message Options</p>
+        {!message.isDeleted && onReact ? (
+          <div
+            role="group"
+            aria-label="React"
+            className="border-hairline mb-2 flex items-center justify-between border-b pb-3"
+          >
+            <Smile size={18} className="text-ink-muted ml-2 shrink-0" aria-hidden="true" />
+            {QUICK_REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={`React with ${emoji}`}
+                onClick={run(() => onReact(message, emoji))}
+                className="hover:bg-paper-deep flex h-11 w-11 items-center justify-center rounded-md text-2xl transition-colors duration-200"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
-        <div className="mt-4 space-y-3">
-          {/* React */}
+        <div>
           {!message.isDeleted && (
-            <button
-              onClick={onClose}
-              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
-            >
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-yellow-100 text-yellow-600">
-                <Smile size={18} strokeWidth={2.5} />
-              </div>
-              React
-            </button>
-          )}
-
-          {/* Copy */}
-          {!message.isDeleted && (
-            <button
-              onClick={() => {
-                onCopy(message);
-                onClose();
-              }}
-              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
-            >
-              <div className="bg-paper-deep text-ink-body flex h-9 w-9 items-center justify-center rounded-full">
-                <Copy size={18} strokeWidth={2.5} />
-              </div>
+            <button type="button" onClick={run(() => onCopy(message))} className={rowCls}>
+              <span className={iconCls}>
+                <Copy size={18} aria-hidden="true" />
+              </span>
               Copy message
             </button>
           )}
 
-          {/* Pin */}
-          {!message.isDeleted && (
-            <button
-              onClick={onClose}
-              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
-            >
-              <div className="bg-paper-deep text-ink flex h-9 w-9 items-center justify-center rounded-md">
-                <Pin size={18} strokeWidth={2.5} />
-              </div>
-              Pin message
+          {!message.isDeleted && onPin && (
+            <button type="button" onClick={run(() => onPin(message))} className={rowCls}>
+              <span className={iconCls}>
+                <Pin size={18} aria-hidden="true" />
+              </span>
+              Pin or unpin
             </button>
           )}
 
-          {/* Mark as unread */}
-          {message.senderId !== profileUserId && !message.isDeleted && (
-            <button
-              onClick={() => {
-                onMarkUnread?.(message);
-                onClose();
-              }}
-              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
-            >
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-100 text-green-600">
-                <BookmarkCheck size={18} strokeWidth={2.5} />
-              </div>
+          {!isMine && !message.isDeleted && onMarkUnread && (
+            <button type="button" onClick={run(() => onMarkUnread(message))} className={rowCls}>
+              <span className={iconCls}>
+                <BookmarkCheck size={18} aria-hidden="true" />
+              </span>
               Mark as unread
             </button>
           )}
 
-          {/* Retry */}
-          {message.senderId === profileUserId && message.messageStatus === "FAILED" && (
-            <button
-              onClick={() => {
-                onRetry(message);
-                onClose();
-              }}
-              className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98]"
-            >
-              <div className="text-power-orange-solid bg-wash flex h-9 w-9 items-center justify-center rounded-full">
-                <RotateCcw size={18} strokeWidth={2.5} />
-              </div>
+          {isMine && message.messageStatus === "FAILED" && (
+            <button type="button" onClick={run(() => onRetry(message))} className={rowCls}>
+              <span className={`${iconCls} text-power-orange-solid`}>
+                <RotateCcw size={18} aria-hidden="true" />
+              </span>
               Retry sending
             </button>
           )}
 
-          {/* Edit & Delete */}
-          {message.senderId === profileUserId &&
-            !message.isDeleted &&
-            message.messageStatus !== "FAILED" && (
-              <button
-                onClick={() => {
-                  onEdit(message);
-                  onClose();
-                }}
-                disabled={!isWithinMessageEditWindow(message.createdAt)}
-                className="text-ink flex w-full items-center gap-3.5 rounded-2xl bg-white px-5 py-3.5 text-[15px] font-semibold transition hover:bg-white active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
-              >
-                <div className="bg-paper-deep text-ink-body flex h-9 w-9 items-center justify-center rounded-full">
-                  <Pencil size={18} strokeWidth={2.5} />
-                </div>
-                Edit message
-              </button>
-            )}
+          {isMine && !message.isDeleted && message.messageStatus !== "FAILED" && (
+            <button
+              type="button"
+              onClick={run(() => onEdit(message))}
+              disabled={!isWithinMessageEditWindow(message.createdAt)}
+              className={rowCls}
+            >
+              <span className={iconCls}>
+                <Pencil size={18} aria-hidden="true" />
+              </span>
+              Edit message
+            </button>
+          )}
 
-          {/* Delete */}
           {!message.isDeleted && (
             <button
-              onClick={() => {
-                onDelete(message);
-                onClose();
-              }}
-              className="flex w-full items-center gap-3.5 rounded-2xl bg-red-50/80 px-5 py-3.5 text-[15px] font-semibold text-red-600 transition hover:bg-red-50 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
+              type="button"
+              onClick={run(() => onDelete(message))}
+              className="flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-base font-semibold text-red-700 transition-colors duration-200 hover:bg-red-50"
             >
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-red-100/80 text-red-600">
-                <Trash2 size={18} strokeWidth={2.5} />
-              </div>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-red-50">
+                <Trash2 size={18} aria-hidden="true" />
+              </span>
               Delete message
             </button>
           )}
         </div>
 
         <button
+          type="button"
           onClick={onClose}
-          className="bg-paper-deep/60 text-ink-body hover:bg-paper-deep mt-5 w-full rounded-2xl px-4 py-4 text-[15px] font-semibold transition active:scale-[0.98]"
+          className="border-hairline text-ink hover:bg-paper-deep mt-3 min-h-12 w-full rounded-md border bg-white text-base font-semibold transition-colors duration-200"
         >
           Cancel
         </button>

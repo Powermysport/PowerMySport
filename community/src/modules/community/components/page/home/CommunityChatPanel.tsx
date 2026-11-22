@@ -32,6 +32,13 @@ import { formatLastSeen } from "@/modules/community/utils/chatUtils";
 
 type Props = { page: CommunityPageViewModel };
 
+/** The server rejects a message over this (CommunityMessage maxlength). */
+const MESSAGE_MAX = 2000;
+
+/** Touch keyboards have no Shift, so Enter has to be a line break there. */
+const isTouchInput = () =>
+  typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+
 export default function CommunityChatPanel({ page }: Props) {
   const {
     workspaceView,
@@ -81,6 +88,7 @@ export default function CommunityChatPanel({ page }: Props) {
     toggleVoiceRecording,
     hasMoreMessages,
     isLoadingMoreMessages,
+    isLoadingMessages,
     loadMoreMessages,
     typingUsers,
     scrollContainerRef,
@@ -111,6 +119,19 @@ export default function CommunityChatPanel({ page }: Props) {
   const typingEmitTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [textareaRows, setTextareaRows] = useState(1);
+  const lastTypingEmitRef = useRef(0);
+
+  // createObjectURL was called in render for the image preview, so every
+  // keystroke minted a new blob URL that was never released.
+  const pendingPreviewUrl = useMemo(
+    () => (pendingImageFile ? URL.createObjectURL(pendingImageFile) : null),
+    [pendingImageFile]
+  );
+  useEffect(() => {
+    return () => {
+      if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
+    };
+  }, [pendingPreviewUrl]);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
 
@@ -266,9 +287,13 @@ export default function CommunityChatPanel({ page }: Props) {
       if (!selectedConversation) return;
       const socket = getCommunitySocket();
       if (val.trim().length > 0) {
-        socket.emit("community:typingStart", {
-          conversationId: selectedConversation.id,
-        });
+        // One event per 1.5 seconds, not one per keystroke.
+        if (Date.now() - lastTypingEmitRef.current > 1500) {
+          lastTypingEmitRef.current = Date.now();
+          socket.emit("community:typingStart", {
+            conversationId: selectedConversation.id,
+          });
+        }
         if (typingEmitTimeoutRef.current) clearTimeout(typingEmitTimeoutRef.current);
         typingEmitTimeoutRef.current = setTimeout(() => {
           socket.emit("community:typingStop", {
@@ -359,7 +384,7 @@ export default function CommunityChatPanel({ page }: Props) {
               setSidebarMode("INBOX");
               setWorkspaceView("DIRECTORY");
             }}
-            className="text-ink-body hover:bg-paper-deep active:bg-paper-deep inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition md:hidden"
+            className="text-ink-body hover:bg-paper-deep active:bg-paper-deep inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition md:hidden"
             aria-label="Back"
           >
             <ChevronLeft size={22} strokeWidth={2.5} />
@@ -367,7 +392,10 @@ export default function CommunityChatPanel({ page }: Props) {
 
           {/* Clickable Avatar + Name */}
           <button
+            type="button"
             onClick={() => setShowChatDetailsSidebar(!showChatDetailsSidebar)}
+            aria-expanded={showChatDetailsSidebar}
+            aria-label={`Details for ${selectedConversationDisplayName}`}
             className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-80"
           >
             <div className="bg-paper-deep text-ink-body inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-semibold ring-2 ring-white">
@@ -375,7 +403,7 @@ export default function CommunityChatPanel({ page }: Props) {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={selectedConversationPhotoUrl}
-                  alt={selectedConversationDisplayName}
+                  alt=""
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -384,10 +412,10 @@ export default function CommunityChatPanel({ page }: Props) {
             </div>
 
             <div className="min-w-0 flex-1">
-              <h2 className="text-ink truncate text-[15px] font-semibold leading-tight tracking-tight">
+              <h2 className="text-ink truncate text-base font-semibold leading-tight">
                 {selectedConversationDisplayName}
               </h2>
-              <p className="text-ink-muted mt-0.5 text-xs font-medium">
+              <p className="text-ink-muted mt-0.5 text-sm">
                 {lastSeenText ? (
                   <span className="text-ink-body">{lastSeenText}</span>
                 ) : isGroup ? (
@@ -404,7 +432,7 @@ export default function CommunityChatPanel({ page }: Props) {
             {isGroup && (
               <button
                 onClick={() => setShowGroupMembersPanel(!showGroupMembersPanel)}
-                className="text-ink-body hover:bg-paper-deep active:bg-paper-deep inline-flex h-9 w-9 items-center justify-center rounded-full transition"
+                className="text-ink-body hover:bg-paper-deep active:bg-paper-deep inline-flex h-11 w-11 items-center justify-center rounded-md transition"
                 aria-label={showGroupMembersPanel ? "Hide members" : "Show members"}
               >
                 {showGroupMembersPanel ? (
@@ -485,13 +513,13 @@ export default function CommunityChatPanel({ page }: Props) {
                     <div className="mt-2.5 flex gap-2">
                       <button
                         onClick={handleAcceptRequest}
-                        className="bg-power-orange-solid rounded-md px-4 py-1.5 text-sm font-semibold text-white transition active:scale-[0.98]"
+                        className="bg-power-orange-solid min-h-11 rounded-md px-5 text-sm font-semibold text-white transition active:scale-[0.98]"
                       >
                         Accept
                       </button>
                       <button
                         onClick={handleRejectRequest}
-                        className="border-hairline text-ink-body hover:bg-paper-deep rounded-md border bg-white px-4 py-1.5 text-sm font-semibold transition active:scale-[0.98]"
+                        className="border-hairline text-ink-body hover:bg-paper-deep min-h-11 rounded-md border bg-white px-5 text-sm font-semibold transition active:scale-[0.98]"
                       >
                         Decline
                       </button>
@@ -544,12 +572,17 @@ export default function CommunityChatPanel({ page }: Props) {
                   {messages.find((m) => m.id === pinnedMessageId)?.content || "Pinned message"}
                 </p>
               </div>
-              <button
-                onClick={() => void pinGroupMessage(pinnedMessageId)}
-                className="text-ink-muted hover:bg-paper-deep hover:text-ink-body shrink-0 rounded-full p-1 transition"
-              >
-                <X size={14} />
-              </button>
+              {canPinInGroup ? (
+                <button
+                  type="button"
+                  onClick={() => void pinGroupMessage(pinnedMessageId)}
+                  aria-label="Unpin message for everyone"
+                  title="Unpin message for everyone"
+                  className="text-ink-muted hover:bg-paper-deep hover:text-ink flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors duration-200"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
           </motion.div>
         )}
@@ -558,6 +591,9 @@ export default function CommunityChatPanel({ page }: Props) {
       {/* ── Messages area ────────────────────────────────────────── */}
       <div
         ref={scrollContainerRef}
+        role="log"
+        aria-label="Messages"
+        aria-busy={isLoadingMessages}
         onScroll={handleScroll}
         className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 pb-4 pt-4 sm:px-4 sm:pt-5"
       >
@@ -624,7 +660,7 @@ export default function CommunityChatPanel({ page }: Props) {
                 <div className="flex items-center gap-3 py-2">
                   <div className="bg-hairline h-px flex-1" />
                   <span className="text-power-orange-solid bg-wash shrink-0 rounded-md border border-transparent px-3 py-1 text-xs font-semibold tracking-wide">
-                    New Messages
+                    New messages
                   </span>
                   <div className="bg-hairline h-px flex-1" />
                 </div>
@@ -683,6 +719,20 @@ export default function CommunityChatPanel({ page }: Props) {
           );
         })}
 
+        {isLoadingMessages && messages.length === 0 ? (
+          <div aria-label="Loading messages" className="space-y-4 py-2">
+            {["w-2/3 self-start", "w-1/2 ml-auto", "w-3/5 self-start"].map((cls, index) => (
+              <div key={index} className={`${cls} bg-ink/10 h-10 animate-pulse rounded-2xl`} />
+            ))}
+          </div>
+        ) : null}
+
+        {!isLoadingMessages && messages.length === 0 ? (
+          <p className="text-ink-muted px-2 py-10 text-center text-base">
+            {selectedConversationIsPending ? "No messages yet." : "No messages yet. Say hello."}
+          </p>
+        ) : null}
+
         {/* Typing indicator */}
         <AnimatePresence>
           {isSomeoneTyping && (
@@ -732,14 +782,18 @@ export default function CommunityChatPanel({ page }: Props) {
                   Editing message
                 </div>
                 <button
+                  type="button"
                   onClick={handleCancelEditMessage}
-                  className="text-ink-muted hover:bg-paper-deep/60 hover:text-ink-body rounded-full p-1 transition"
+                  aria-label="Cancel editing"
+                  className="text-ink-muted hover:bg-paper-deep hover:text-ink flex h-11 w-11 items-center justify-center rounded-md transition-colors duration-200"
                 >
-                  <X size={16} />
+                  <X size={16} aria-hidden="true" />
                 </button>
               </div>
               <textarea
                 value={editingMessageDraft}
+                maxLength={MESSAGE_MAX}
+                aria-label="Edit message"
                 onChange={(e) => setEditingMessageDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
@@ -809,21 +863,36 @@ export default function CommunityChatPanel({ page }: Props) {
             >
               <div className="border-hairline relative inline-block rounded-xl border bg-white/50 p-1">
                 <button
+                  type="button"
                   onClick={() => setPendingImageFile(null)}
-                  className="bg-ink hover:bg-ink absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-white text-white transition active:scale-90"
+                  aria-label="Remove photo"
+                  className="bg-ink absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-white text-white transition after:absolute after:-inset-3 after:content-[''] active:scale-90"
                 >
-                  <X size={12} />
+                  <X size={12} aria-hidden="true" />
                 </button>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={URL.createObjectURL(pendingImageFile)}
-                  alt="Preview"
+                  src={pendingPreviewUrl ?? undefined}
+                  alt="Photo to send"
                   className="h-24 w-auto max-w-[180px] rounded-lg object-cover"
                 />
               </div>
             </motion.div>
           )}
         </AnimatePresence>
+
+        {selectedConversationIsBlocked ? (
+          <div className="bg-paper-deep text-ink-body mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm">
+            <span>You blocked this person, so sending is off.</span>
+            <button
+              type="button"
+              onClick={() => setPendingConfirmAction("block")}
+              className="text-ink decoration-ink/30 hover:decoration-ink min-h-11 font-semibold underline underline-offset-4"
+            >
+              Unblock
+            </button>
+          </div>
+        ) : null}
 
         {/* Announcement notice: says why the composer is disabled, rather
             than leaving a greyed-out box with no explanation. */}
@@ -864,7 +933,7 @@ export default function CommunityChatPanel({ page }: Props) {
               type="button"
               onClick={() => setShowEmojiPicker(!showEmojiPicker)}
               disabled={!canSendSelectedConversationMessage}
-              className="hover:text-power-orange-solid text-ink-muted hover:bg-paper-deep inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+              className="hover:text-power-orange-solid text-ink-muted hover:bg-paper-deep inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="Emoji"
             >
               <Smile size={20} strokeWidth={2} />
@@ -886,7 +955,8 @@ export default function CommunityChatPanel({ page }: Props) {
               value={newMessage}
               onChange={(e) => handleMessageChange(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                // On a phone Enter is a line break; there is no Shift to hold.
+                if (e.key === "Enter" && !e.shiftKey && !isTouchInput()) {
                   e.preventDefault();
                   if (canSendSelectedConversationMessage && hasContent) handleSend();
                 }
@@ -899,6 +969,8 @@ export default function CommunityChatPanel({ page }: Props) {
                     : "Type a message..."
               }
               disabled={!canSendSelectedConversationMessage || isUploadingImage}
+              maxLength={MESSAGE_MAX}
+              aria-label="Message"
               rows={textareaRows}
               className="focus:border-power-orange/50 focus:ring-power-orange/10 focus:ring-3 border-hairline bg-paper-deep/60 w-full resize-none rounded-xl border px-4 py-2 text-sm leading-relaxed transition-all focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               style={{
@@ -906,6 +978,11 @@ export default function CommunityChatPanel({ page }: Props) {
                 overflowY: textareaRows >= 5 ? "auto" : "hidden",
               }}
             />
+            {newMessage.length >= MESSAGE_MAX - 200 ? (
+              <p className="text-ink-muted mt-1 text-right text-xs tabular-nums" aria-live="polite">
+                {newMessage.length.toLocaleString("en-IN")} / {MESSAGE_MAX.toLocaleString("en-IN")}
+              </p>
+            ) : null}
           </div>
 
           {/* Attach image button */}
@@ -914,7 +991,7 @@ export default function CommunityChatPanel({ page }: Props) {
             disabled={!canSendSelectedConversationMessage || isSending || isUploadingImage}
             onClick={() => imageInputRef.current?.click()}
             aria-label="Attach a photo or file"
-            className="hover:text-power-orange-solid text-ink-muted hover:bg-paper-deep inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+            className="hover:text-power-orange-solid text-ink-muted hover:bg-paper-deep inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isUploadingImage ? (
               <RotateCcw size={18} className="text-power-orange-solid animate-spin" />
@@ -929,7 +1006,7 @@ export default function CommunityChatPanel({ page }: Props) {
             disabled={!canSendSelectedConversationMessage || isSending || isUploadingImage}
             onClick={() => void toggleVoiceRecording()}
             aria-label={isRecording ? "Stop recording" : "Record voice message"}
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 ${
               isRecording
                 ? "bg-red-50 text-red-600"
                 : "hover:text-power-orange-solid text-ink-muted hover:bg-paper-deep"
@@ -945,7 +1022,7 @@ export default function CommunityChatPanel({ page }: Props) {
               isSending || isUploadingImage || !canSendSelectedConversationMessage || !hasContent
             }
             onClick={handleSend}
-            className="bg-power-orange-solid inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+            className="bg-power-orange-solid inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-white transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Send message"
           >
             {isSending ? (
@@ -1018,7 +1095,7 @@ export default function CommunityChatPanel({ page }: Props) {
                 setIsMessageSelectionMode(false);
                 setSelectedMessageIds([]);
               }}
-              className="border-hairline text-ink-body hover:bg-paper-deep flex-1 rounded-lg border py-2 text-sm font-semibold transition"
+              className="border-hairline text-ink-body hover:bg-paper-deep min-h-11 flex-1 rounded-md border text-sm font-semibold transition"
             >
               Cancel
             </button>
@@ -1034,7 +1111,7 @@ export default function CommunityChatPanel({ page }: Props) {
                 setIsMessageSelectionMode(false);
                 setSelectedMessageIds([]);
               }}
-              className="bg-power-orange-solid flex-1 rounded-lg py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+              className="bg-power-orange-solid min-h-11 flex-1 rounded-md text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
             >
               Forward
             </button>

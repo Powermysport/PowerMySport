@@ -68,6 +68,9 @@ export function useCommunityMessaging({
   const [messagePage, setMessagePage] = useState(1);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [isLoadingMoreMessages, setIsLoadingMoreMessages] = useState(false);
+  // True from switching conversations until the first page arrives, so the thread
+  // can show a loading state instead of looking like an empty conversation.
+  const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [newMessage, setNewMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -225,6 +228,7 @@ export function useCommunityMessaging({
         if (messagesOwnerRef.current !== conversationId) return;
         const serverMessages = Array.isArray(response.messages) ? response.messages : [];
         initialLoadSettledRef.current = true;
+        setIsLoadingMessages(false);
         setMessages((current) => {
           const merged = mergeServerMessages(ownMessages(current, conversationId), serverMessages);
           void setCachedMessages(conversationId, merged);
@@ -258,6 +262,7 @@ export function useCommunityMessaging({
         // Defer refresh to allow backend to process markRead
         setTimeout(() => refreshConversationsNow(), 500);
       } catch (e) {
+        if (messagesOwnerRef.current === conversationId) setIsLoadingMessages(false);
         const message = e instanceof Error ? e.message : "Failed to load messages";
         setError(message);
         toast.error(message);
@@ -304,6 +309,7 @@ export function useCommunityMessaging({
   useEffect(() => {
     if (!selectedConversationId || !hasSelectedConversation) {
       messagesOwnerRef.current = null;
+      setIsLoadingMessages(false);
       setMessages([]);
       return;
     }
@@ -311,6 +317,7 @@ export function useCommunityMessaging({
     // Switching to another conversation: drop the previous one's messages first.
     if (messagesOwnerRef.current !== selectedConversationId) {
       messagesOwnerRef.current = selectedConversationId;
+      setIsLoadingMessages(true);
       setMessages([]);
     }
 
@@ -1217,6 +1224,7 @@ export function useCommunityMessaging({
     scrollContainerRef,
     hasMoreMessages,
     isLoadingMoreMessages,
+    isLoadingMessages,
     loadMoreMessages,
     retryFailedMessage,
     handleBeginEditMessage,

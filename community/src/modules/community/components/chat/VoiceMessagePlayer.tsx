@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { WAVEFORM_BARS } from "@/modules/community/utils/audioWaveform";
 
+/** One voice note at a time: starting another pauses the one already playing. */
+let activeAudio: HTMLAudioElement | null = null;
+
 /** mm:ss. */
 function formatClock(seconds: number): string {
   const safe = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
@@ -37,6 +40,7 @@ export function VoiceMessagePlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [loadedDuration, setLoadedDuration] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   // The recorded length is known before the file is fetched, so the bubble can
   // show a real duration immediately instead of "0:00" until metadata loads.
@@ -66,8 +70,14 @@ export function VoiceMessagePlayer({
     audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("loadedmetadata", onLoaded);
     audio.addEventListener("ended", onEnded);
-    audio.addEventListener("pause", () => setIsPlaying(false));
+    const onPause = () => setIsPlaying(false);
+    const onError = () => setFailed(true);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("error", onError);
     return () => {
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("error", onError);
+      if (activeAudio === audio) activeAudio = null;
       audio.removeEventListener("timeupdate", onTime);
       audio.removeEventListener("loadedmetadata", onLoaded);
       audio.removeEventListener("ended", onEnded);
@@ -85,6 +95,8 @@ export function VoiceMessagePlayer({
     }
 
     try {
+      if (activeAudio && activeAudio !== audio) activeAudio.pause();
+      activeAudio = audio;
       await audio.play();
       setIsPlaying(true);
     } catch {
@@ -92,6 +104,14 @@ export function VoiceMessagePlayer({
       // state rather than showing a pause icon over silence.
       setIsPlaying(false);
     }
+  };
+
+  /** Arrow keys seek five seconds, so the track works without a pointer. */
+  const seekBy = (delta: number) => {
+    const audio = audioRef.current;
+    if (!audio || totalSeconds <= 0) return;
+    audio.currentTime = Math.max(0, Math.min(totalSeconds, audio.currentTime + delta));
+    setElapsed(audio.currentTime);
   };
 
   /** Tapping the track seeks, the same as dragging a scrubber would. */
@@ -108,7 +128,7 @@ export function VoiceMessagePlayer({
   // The played portion is brand orange on both sides; only the unplayed track
   // changes, so it stays legible against each bubble background.
   const playedBar = "bg-power-orange";
-  const pendingBar = isOwnMessage ? "bg-orange-200" : "bg-paper-deep";
+  const pendingBar = "bg-ink/15";
 
   return (
     <div className="flex w-fit items-center gap-2.5 py-0.5 pr-1">
@@ -121,7 +141,7 @@ export function VoiceMessagePlayer({
           void toggle();
         }}
         aria-label={isPlaying ? "Pause voice message" : "Play voice message"}
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] ${
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-[0.98] ${
           isOwnMessage
             ? "bg-power-orange-solid text-white"
             : "bg-paper-deep text-ink-body hover:bg-paper-deep"
@@ -139,7 +159,22 @@ export function VoiceMessagePlayer({
           event.stopPropagation();
           seekTo(event);
         }}
-        role="presentation"
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") {
+            event.preventDefault();
+            seekBy(5);
+          } else if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            seekBy(-5);
+          }
+        }}
+        role="slider"
+        tabIndex={0}
+        aria-label="Voice message position"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(totalSeconds)}
+        aria-valuenow={Math.round(elapsed)}
+        aria-valuetext={`${formatClock(elapsed)} of ${formatClock(totalSeconds)}`}
         // Sized by its bars rather than `flex-1`. Stretching to the bubble's
         // max-width spread 40 hairlines across ~400px, which reads as a
         // progress-bar texture rather than a waveform. Bars and gaps shrink
@@ -162,8 +197,8 @@ export function VoiceMessagePlayer({
         })}
       </div>
 
-      <span className="shrink-0 text-xs tabular-nums opacity-70">
-        {formatClock(isPlaying || elapsed > 0 ? elapsed : totalSeconds)}
+      <span className="text-ink-muted shrink-0 text-xs tabular-nums">
+        {failed ? "Could not play" : formatClock(isPlaying || elapsed > 0 ? elapsed : totalSeconds)}
       </span>
     </div>
   );

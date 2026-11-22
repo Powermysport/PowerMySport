@@ -218,6 +218,7 @@ export default function CommunityDirectoryPanel({ page }: Props) {
                       onToggleMute={handleToggleMuteConversation}
                       isSelectMode={page.selectChatsMode}
                       onToggleSelect={page.toggleChatSelection}
+                      currentUserId={page.profile?.userId}
                     />
                   </div>
                 </div>
