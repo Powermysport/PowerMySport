@@ -481,3 +481,12 @@
     0 0 0 2px #f8f3ea,
     0 0 0 4px #1c1b1a;
 }
+
+/* Search fields draw their own clear button; hide the browser's native one so
+   there are not two "x" controls side by side. */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}

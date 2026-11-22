@@ -17,30 +17,28 @@ export const metadata = buildMetadata({
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-[70vh] items-center justify-center px-6 py-16">
-      <div className="w-full max-w-md rounded-2xl border border-white/70 bg-white p-8 text-center shadow-sm">
-        <p className="text-power-orange-solid mb-2 text-xs font-semibold tracking-[0.2em]">
-          Error 404
-        </p>
-        <h1 className="font-title text-6xl font-semibold text-slate-900">404</h1>
-        <h2 className="mt-3 text-xl font-semibold text-slate-900">Page not found</h2>
-        <p className="mt-2 text-sm text-slate-600">
-          This page doesn&apos;t exist or may have moved. Head back to the community.
-        </p>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <Link
-            href="/"
-            className="bg-power-orange-solid inline-flex items-center justify-center gap-2 rounded-md px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-600"
-          >
-            <Home className="h-4 w-4" /> Community home
-          </Link>
-          <Link
-            href="/questions"
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 px-6 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-          >
-            <Compass className="h-4 w-4" /> Browse Q&amp;A
-          </Link>
-        </div>
+    <div className="mx-auto flex min-h-[70vh] w-full max-w-xl flex-col justify-center px-4 py-16 sm:px-6">
+      <h1 className="font-editorial text-ink text-balance text-5xl font-light leading-[1.05] sm:text-6xl">
+        Page not found.
+      </h1>
+      <p className="text-ink-body mt-4 max-w-[48ch] text-lg leading-relaxed">
+        This page does not exist, or it has moved. Try the community home, or browse the questions.
+      </p>
+      <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Link
+          href="/"
+          className="btn-motion bg-power-orange-solid inline-flex min-h-12 items-center justify-center gap-2 rounded-md px-7 text-base font-semibold text-white hover:bg-indigo-700"
+        >
+          <Home size={16} aria-hidden="true" />
+          Community home
+        </Link>
+        <Link
+          href="/questions"
+          className="text-ink decoration-ink/30 hover:decoration-ink inline-flex min-h-11 items-center gap-2 text-base font-semibold underline underline-offset-4 transition-colors duration-200"
+        >
+          <Compass size={16} aria-hidden="true" />
+          Browse questions
+        </Link>
       </div>
     </div>
   );

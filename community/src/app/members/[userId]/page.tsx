@@ -48,10 +48,10 @@ const getLocalDateString = (value?: string | null) => {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(
-    -Math.max(1, Math.floor((Date.now() - date.getTime()) / 86400000)),
-    "day"
-  );
+  const days = Math.floor((Date.now() - date.getTime()) / 86400000);
+  // Math.max(1, ...) here made someone active a minute ago read as "yesterday".
+  if (days < 1) return "today";
+  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day");
 };
 
 const calculateAgeFromDate = (value?: string | null) => {
@@ -77,6 +77,8 @@ export default function MemberProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isMessaging, setIsMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
 
   useEffect(() => {
     let isActive = true;
@@ -116,7 +118,7 @@ export default function MemberProfilePage() {
     return () => {
       isActive = false;
     };
-  }, [userId]);
+  }, [userId, attempt]);
 
   const sports = useMemo(() => profile?.sports || [], [profile?.sports]);
   const dependents = useMemo(() => profile?.dependents || [], [profile?.dependents]);
@@ -193,7 +195,14 @@ export default function MemberProfilePage() {
             role="alert"
             className="mt-4 rounded-md border border-red-700/30 bg-red-50 px-4 py-3 text-base text-red-800"
           >
-            <span className="font-semibold">We could not load this profile.</span> {error}
+            <span className="font-semibold">We could not load this profile.</span> {error}{" "}
+            <button
+              type="button"
+              onClick={() => setAttempt((n) => n + 1)}
+              className="min-h-11 font-semibold underline underline-offset-4"
+            >
+              Try again
+            </button>
           </p>
         )}
 
@@ -209,14 +218,15 @@ export default function MemberProfilePage() {
           ) : profile ? (
             <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-8">
               <div className="bg-paper text-ink-muted font-editorial flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-5xl font-light">
-                {profile.photoUrl ? (
+                {profile.photoUrl && failedPhoto !== profile.photoUrl ? (
                   <img
                     src={profile.photoUrl}
-                    alt={profile.displayName}
+                    alt=""
+                    onError={() => setFailedPhoto(profile.photoUrl ?? null)}
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  (profile.displayName || "?").charAt(0).toUpperCase()
+                  (Array.from((profile.displayName || "?").trim())[0] ?? "?").toLocaleUpperCase()
                 )}
               </div>
               <div className="min-w-0 flex-1">
@@ -236,7 +246,7 @@ export default function MemberProfilePage() {
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                <h1 className="font-editorial text-ink mt-2 text-balance text-4xl font-light leading-[1.08] sm:text-5xl">
+                <h1 className="font-editorial text-ink mt-2 text-balance text-4xl font-light leading-[1.08] [overflow-wrap:anywhere] sm:text-5xl">
                   {profile.displayName}
                 </h1>
                 <p className="text-ink-body mt-3 text-base">{messagingLabel}</p>
@@ -288,8 +298,10 @@ export default function MemberProfilePage() {
                     key={fact.label}
                     className="border-hairline flex items-baseline justify-between gap-4 border-b py-3"
                   >
-                    <dt className="text-ink-muted text-base">{fact.label}</dt>
-                    <dd className="text-ink text-right text-base font-medium">{fact.value}</dd>
+                    <dt className="text-ink-muted shrink-0 text-base">{fact.label}</dt>
+                    <dd className="text-ink text-right text-base font-medium [overflow-wrap:anywhere]">
+                      {fact.value}
+                    </dd>
                   </div>
                 ))}
               </dl>

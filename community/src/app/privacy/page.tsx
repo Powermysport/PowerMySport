@@ -19,6 +19,10 @@ const privacyOptions: Array<{ value: MessagePrivacy; label: string }> = [
   { value: "NONE", label: "Nobody" },
 ];
 
+// Same bounds the server enforces on an anonymous alias.
+const ALIAS_MIN = 3;
+const ALIAS_MAX = 40;
+
 export default function PrivacyPage() {
   const [profile, setProfile] = useState<CommunityProfile | null>(null);
   const [aliasDraft, setAliasDraft] = useState("");
@@ -31,11 +35,14 @@ export default function PrivacyPage() {
   const [unblockingUserId, setUnblockingUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSavingAlias, setIsSavingAlias] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const load = async () => {
       try {
         setIsLoading(true);
+        setLoadFailed(false);
         const session = await communityService.ensureSession();
         if (!isCommunityEligibleRole(session.role)) {
           redirectToMainLogin();
@@ -48,6 +55,9 @@ export default function PrivacyPage() {
         const blocked = await communityService.getBlockedUsers();
         setBlockedUsers(blocked);
       } catch (error) {
+        // With no profile the switches rendered as OFF and did nothing when
+        // pressed, so say the settings did not load instead of showing defaults.
+        setLoadFailed(true);
         toast.error(
           error instanceof Error ? error.message : "We could not load your privacy settings"
         );
@@ -58,7 +68,7 @@ export default function PrivacyPage() {
     };
 
     void load();
-  }, []);
+  }, [attempt]);
 
   const updateProfile = async (payload: {
     isIdentityPublic?: boolean;
@@ -66,28 +76,31 @@ export default function PrivacyPage() {
     readReceiptsEnabled?: boolean;
     lastSeenVisible?: boolean;
     anonymousAlias?: string;
-  }) => {
-    if (!profile) return;
+  }): Promise<boolean> => {
+    if (!profile) return false;
 
     const previous = profile;
     setProfile({ ...previous, ...payload });
     try {
       const updated = await communityService.updateProfile(payload);
       setProfile(updated);
+      return true;
     } catch (error) {
       setProfile(previous);
       toast.error(error instanceof Error ? error.message : "Failed to update privacy settings");
+      return false;
     }
   };
 
   const saveAlias = async () => {
     const trimmed = aliasDraft.trim();
     if (!trimmed || trimmed === profile?.anonymousAlias) return;
+    if (trimmed.length < ALIAS_MIN) return;
 
     setIsSavingAlias(true);
     try {
-      await updateProfile({ anonymousAlias: trimmed });
-      toast.success("Alias updated");
+      // "Alias updated" used to show even when the save had failed.
+      if (await updateProfile({ anonymousAlias: trimmed })) toast.success("Alias updated");
     } finally {
       setIsSavingAlias(false);
     }
@@ -169,13 +182,36 @@ export default function PrivacyPage() {
     );
   }
 
+  if (loadFailed && !profile) {
+    return (
+      <div className="community-page-shell">
+        <div role="alert" className="community-content-wrap-narrow">
+          <div className="bg-paper-deep rounded-2xl px-6 py-14 text-center">
+            <p className="font-editorial text-ink text-3xl font-light">
+              Could not load your privacy settings.
+            </p>
+            <p className="text-ink-body mx-auto mt-3 max-w-[44ch] text-base leading-relaxed">
+              Nothing was changed. Check your connection and try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => setAttempt((n) => n + 1)}
+              className="btn-motion bg-power-orange-solid mt-6 inline-flex min-h-11 items-center rounded-md px-6 text-base font-semibold text-white hover:bg-indigo-700"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="community-page-shell">
       <div className="community-content-wrap-narrow">
         <CommunityPageHeader
           title="Privacy settings"
           subtitle="Choose how you appear to other parents and who can message you."
-          badge="Your account"
         />
 
         <div className="mt-12 space-y-16">
@@ -195,18 +231,25 @@ export default function PrivacyPage() {
                 <input
                   id="privacy-alias"
                   value={aliasDraft}
+                  maxLength={ALIAS_MAX}
+                  aria-describedby="privacy-alias-hint"
                   onChange={(event) => setAliasDraft(event.target.value)}
                   className="text-ink hover:border-ink/45 focus:border-ink h-12 w-full rounded-md border border-[#d9d3c8] bg-white px-4 text-base transition-colors duration-200 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => void saveAlias()}
-                  disabled={isSavingAlias || !aliasDraft.trim()}
+                  disabled={isSavingAlias || aliasDraft.trim().length < ALIAS_MIN}
                   className="btn-motion bg-power-orange-solid inline-flex min-h-12 items-center justify-center rounded-md px-7 text-base font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 sm:min-w-28"
                 >
                   {isSavingAlias ? "Saving" : "Save"}
                 </button>
               </div>
+              <p id="privacy-alias-hint" className="text-ink-muted mt-2 text-sm tabular-nums">
+                {aliasDraft.trim().length > 0 && aliasDraft.trim().length < ALIAS_MIN
+                  ? `An alias needs at least ${ALIAS_MIN} characters.`
+                  : `${ALIAS_MIN} to ${ALIAS_MAX} characters.`}
+              </p>
             </div>
 
             <SettingSwitch
@@ -293,7 +336,10 @@ export default function PrivacyPage() {
                           className="border-hairline flex flex-wrap items-center justify-between gap-3 border-b py-4"
                         >
                           <div className="min-w-0">
-                            <p className="text-ink truncate text-lg font-medium">
+                            <p
+                              className="text-ink truncate text-lg font-medium"
+                              title={user.displayName}
+                            >
                               {user.displayName}
                             </p>
                             <p className="text-ink-muted text-sm">
@@ -335,7 +381,9 @@ export default function PrivacyPage() {
                       key={user.id}
                       className="border-hairline flex items-center justify-between gap-3 border-b py-4"
                     >
-                      <p className="text-ink truncate text-lg font-medium">{user.name}</p>
+                      <p className="text-ink truncate text-lg font-medium" title={user.name}>
+                        {user.name}
+                      </p>
                       <button
                         type="button"
                         onClick={() => void handleUnblockUser(user.id)}

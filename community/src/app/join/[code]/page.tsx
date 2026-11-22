@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { communityService } from "@/modules/community/services/community";
 import { toast } from "@/lib/toast";
+import { hasAuthToken } from "@/lib/auth/token";
+import { redirectToMainLogin } from "@/lib/auth/redirect";
 
-type JoinStatus = "loading" | "success" | "error" | "redirecting";
+type JoinStatus = "ready" | "signin" | "loading" | "success" | "error" | "redirecting";
 
 const isValidInviteCode = (value: unknown): value is string => {
   return (
@@ -22,56 +24,49 @@ export default function JoinCommunityPage() {
   const inviteCodeParam = params.code;
   const inviteCode = Array.isArray(inviteCodeParam) ? inviteCodeParam[0] : inviteCodeParam;
 
-  const [status, setStatus] = useState<JoinStatus>("loading");
+  // Opening an invite link used to join you on the spot. A page load should not
+  // change your memberships (a link opened by mistake, a browser restoring a
+  // tab), so it now waits for you to press Join. Signed-out visitors are sent to
+  // sign in first instead of seeing a raw "unauthorized" error.
+  const [status, setStatus] = useState<JoinStatus>("ready");
   const [error, setError] = useState<string | null>(null);
+  const activeRef = useRef(true);
 
   useEffect(() => {
-    let isActive = true;
-
-    const joinGroup = async () => {
-      try {
-        if (!isValidInviteCode(inviteCode)) {
-          throw new Error("Invalid invite code");
-        }
-
-        setStatus("loading");
-        const result = await communityService.joinGroupByCode(inviteCode.trim());
-
-        if (!isActive) {
-          return;
-        }
-
-        setStatus("success");
-
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        if (!isActive) {
-          return;
-        }
-
-        setStatus("redirecting");
-
-        // Navigate to the community page with a stable inbox/conversations context.
-        router.push(
-          `/chats?sidebar=conversations&conversation=${encodeURIComponent(result.conversationId)}`
-        );
-      } catch (joinError) {
-        if (!isActive) {
-          return;
-        }
-
-        const message =
-          joinError instanceof Error ? joinError.message : "We could not add you to this group";
-        setError(message);
-        setStatus("error");
-        toast.error(message);
-      }
-    };
-
-    void joinGroup();
-
+    activeRef.current = true;
+    setStatus(hasAuthToken() ? "ready" : "signin");
     return () => {
-      isActive = false;
+      activeRef.current = false;
     };
+  }, []);
+
+  const joinGroup = useCallback(async () => {
+    try {
+      if (!isValidInviteCode(inviteCode)) {
+        throw new Error("This invite link is not valid.");
+      }
+
+      setError(null);
+      setStatus("loading");
+      const result = await communityService.joinGroupByCode(inviteCode.trim());
+      if (!activeRef.current) return;
+
+      setStatus("success");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      if (!activeRef.current) return;
+
+      setStatus("redirecting");
+      router.push(
+        `/chats?sidebar=conversations&conversation=${encodeURIComponent(result.conversationId)}`
+      );
+    } catch (joinError) {
+      if (!activeRef.current) return;
+      const message =
+        joinError instanceof Error ? joinError.message : "We could not add you to this group";
+      setError(message);
+      setStatus("error");
+      toast.error(message);
+    }
   }, [inviteCode, router]);
 
   const btn =
@@ -80,10 +75,56 @@ export default function JoinCommunityPage() {
   return (
     <div className="bg-paper flex min-h-screen items-center justify-center px-4 py-6 sm:py-8">
       <div className="w-full max-w-md" role="status" aria-live="polite">
+        {status === "ready" && (
+          <>
+            <h1 className="font-editorial text-ink text-4xl font-light leading-[1.1]">
+              You have been invited to a group.
+            </h1>
+            <p className="text-ink-body mt-3 text-base leading-relaxed">
+              Joining adds you to its members and its chat.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => router.push("/")}
+                className={`${btn} border-ink text-ink hover:bg-ink border hover:text-white`}
+              >
+                Not now
+              </button>
+              <button
+                type="button"
+                onClick={() => void joinGroup()}
+                className={`${btn} bg-power-orange-solid text-white hover:bg-indigo-700`}
+              >
+                Join group
+              </button>
+            </div>
+          </>
+        )}
+
+        {status === "signin" && (
+          <>
+            <h1 className="font-editorial text-ink text-4xl font-light leading-[1.1]">
+              Sign in to join this group.
+            </h1>
+            <p className="text-ink-body mt-3 text-base leading-relaxed">
+              You will come straight back to this invite afterwards.
+            </p>
+            <div className="mt-8">
+              <button
+                type="button"
+                onClick={() => redirectToMainLogin()}
+                className={`${btn} bg-power-orange-solid w-full text-white hover:bg-indigo-700 sm:w-auto`}
+              >
+                Sign in
+              </button>
+            </div>
+          </>
+        )}
+
         {status === "loading" && (
           <>
-            <p className="text-ink-muted text-sm">Invite link</p>
-            <h1 className="font-editorial text-ink mt-2 text-4xl font-light leading-[1.1]">
+            <h1 className="font-editorial text-ink text-4xl font-light leading-[1.1]">
               Joining the group
             </h1>
             <p className="text-ink-body mt-3 text-base leading-relaxed">
@@ -94,8 +135,7 @@ export default function JoinCommunityPage() {
 
         {status === "success" && (
           <>
-            <p className="text-sm font-semibold text-green-800">Joined</p>
-            <h1 className="font-editorial text-ink mt-2 text-4xl font-light leading-[1.1]">
+            <h1 className="font-editorial text-ink text-4xl font-light leading-[1.1]">
               You are in.
             </h1>
             <p className="text-ink-body mt-3 text-base leading-relaxed">
@@ -106,8 +146,7 @@ export default function JoinCommunityPage() {
 
         {status === "redirecting" && (
           <>
-            <p className="text-ink-muted text-sm">Invite link</p>
-            <h1 className="font-editorial text-ink mt-2 text-4xl font-light leading-[1.1]">
+            <h1 className="font-editorial text-ink text-4xl font-light leading-[1.1]">
               Opening the group
             </h1>
           </>
@@ -115,11 +154,12 @@ export default function JoinCommunityPage() {
 
         {status === "error" && (
           <>
-            <p className="text-sm font-semibold text-red-700">Could not join</p>
-            <h1 className="font-editorial text-ink mt-2 text-4xl font-light leading-[1.1]">
+            <h1 className="font-editorial text-ink text-4xl font-light leading-[1.1]">
               That did not work.
             </h1>
-            <p className="text-ink-body mt-3 text-base leading-relaxed">{error}</p>
+            <p className="text-ink-body mt-3 text-base leading-relaxed [overflow-wrap:anywhere]">
+              {error}
+            </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <button
                 type="button"
@@ -130,7 +170,7 @@ export default function JoinCommunityPage() {
               </button>
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={() => void joinGroup()}
                 className={`${btn} bg-power-orange-solid text-white hover:bg-indigo-700`}
               >
                 Try again

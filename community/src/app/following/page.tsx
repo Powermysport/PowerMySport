@@ -12,6 +12,8 @@ export default function FollowingPage() {
   const [items, setItems] = useState<CommunityFollowRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSignedIn, setIsSignedIn] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     // Follows live on the account now, so this page has nothing to show a
@@ -23,12 +25,18 @@ export default function FollowingPage() {
     }
 
     let cancelled = false;
+    setLoadFailed(false);
+    setIsLoading(true);
     void communityFollowStore
       .getAll()
       .then((followed) => {
         if (!cancelled) {
           setItems(followed);
         }
+      })
+      .catch(() => {
+        // Without this a failed request read as "Nothing followed yet".
+        if (!cancelled) setLoadFailed(true);
       })
       .finally(() => {
         if (!cancelled) {
@@ -39,7 +47,7 @@ export default function FollowingPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   // Keeps this list in step if a follow is toggled elsewhere in the tab.
   useEffect(() => communityFollowStore.subscribe(setItems), []);
@@ -65,12 +73,12 @@ export default function FollowingPage() {
       key={`${item.kind}-${item.targetId}`}
       className="border-hairline flex flex-wrap items-center justify-between gap-3 border-b py-4"
     >
-      <p className="text-ink text-lg font-medium">{item.label}</p>
+      <p className="text-ink min-w-0 text-lg font-medium [overflow-wrap:anywhere]">{item.label}</p>
       <div className="flex items-center gap-5">
         {withOpen ? (
           <Link
             href={item.href}
-            className="text-ink decoration-ink/30 hover:decoration-ink text-base font-semibold underline underline-offset-4 transition-colors duration-200"
+            className="text-ink decoration-ink/30 hover:decoration-ink inline-flex min-h-11 items-center text-base font-semibold underline underline-offset-4 transition-colors duration-200"
           >
             Open
           </Link>
@@ -92,7 +100,6 @@ export default function FollowingPage() {
         <CommunityPageHeader
           title="Following"
           subtitle="Groups and topics you follow, saved to your account."
-          badge="Your account"
         />
 
         <div className="mt-12">
@@ -124,6 +131,22 @@ export default function FollowingPage() {
                 </div>
               ))}
             </div>
+          ) : loadFailed ? (
+            <div role="alert" className="bg-paper-deep rounded-2xl px-6 py-14 text-center">
+              <p className="font-editorial text-ink text-3xl font-light">
+                Could not load your follows.
+              </p>
+              <p className="text-ink-body mx-auto mt-3 max-w-[44ch] text-base leading-relaxed">
+                Check your connection and try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="btn-motion bg-power-orange-solid mt-6 inline-flex min-h-11 items-center rounded-md px-6 text-base font-semibold text-white hover:bg-indigo-700"
+              >
+                Try again
+              </button>
+            </div>
           ) : items.length === 0 ? (
             <div className="bg-paper-deep rounded-2xl px-6 py-14 text-center">
               <p className="font-editorial text-ink text-3xl font-light">Nothing followed yet.</p>
@@ -134,13 +157,13 @@ export default function FollowingPage() {
               <div className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2">
                 <Link
                   href="/questions"
-                  className="text-ink decoration-ink/30 hover:decoration-ink text-base font-semibold underline underline-offset-4 transition-colors duration-200"
+                  className="text-ink decoration-ink/30 hover:decoration-ink inline-flex min-h-11 items-center text-base font-semibold underline underline-offset-4 transition-colors duration-200"
                 >
                   Browse questions
                 </Link>
                 <Link
                   href="/discover"
-                  className="text-ink decoration-ink/30 hover:decoration-ink text-base font-semibold underline underline-offset-4 transition-colors duration-200"
+                  className="text-ink decoration-ink/30 hover:decoration-ink inline-flex min-h-11 items-center text-base font-semibold underline underline-offset-4 transition-colors duration-200"
                 >
                   Discover groups
                 </Link>

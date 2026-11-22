@@ -8,10 +8,14 @@ import { BlockedUser } from "@/modules/community/types";
 import { isCommunityEligibleRole } from "@/lib/auth/roles";
 import { redirectToMainLogin } from "@/lib/auth/redirect";
 import { toast } from "@/lib/toast";
+import {
+  REPORT_TARGET_LABELS,
+  type ReportTargetType,
+} from "@/modules/community/utils/reportLabels";
 
 type ReportItem = {
   id: string;
-  targetType: "MESSAGE" | "GROUP" | "POST" | "ANSWER";
+  targetType: ReportTargetType;
   reason: string;
   status: string;
   resolutionNote?: string;
@@ -22,10 +26,12 @@ export default function SafetyPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setIsLoading(true);
+      setLoadFailed(false);
       const session = await communityService.ensureSession();
       if (!isCommunityEligibleRole(session.role)) {
         redirectToMainLogin();
@@ -40,6 +46,8 @@ export default function SafetyPage() {
       setBlockedUsers(blocked || []);
       setReports((reportData.items || []) as ReportItem[]);
     } catch (error) {
+      // Otherwise a failed load read as "You have not blocked anyone."
+      setLoadFailed(true);
       toast.error(error instanceof Error ? error.message : "Failed to load safety center");
     } finally {
       setIsLoading(false);
@@ -66,13 +74,28 @@ export default function SafetyPage() {
         <CommunityPageHeader
           title="Safety centre"
           subtitle="Who you have blocked, and what happened to the reports you made."
-          badge="Safety"
         />
 
         {isLoading ? (
           <div aria-busy="true" aria-label="Loading safety data" className="mt-12 space-y-4">
             <div className="bg-ink/10 h-8 w-48 animate-pulse rounded-sm" />
             <div className="bg-ink/10 h-16 animate-pulse rounded-sm" />
+          </div>
+        ) : loadFailed ? (
+          <div role="alert" className="bg-paper-deep mt-12 rounded-2xl px-6 py-14 text-center">
+            <p className="font-editorial text-ink text-3xl font-light">
+              Could not load your safety settings.
+            </p>
+            <p className="text-ink-body mx-auto mt-3 max-w-[44ch] text-base leading-relaxed">
+              Check your connection and try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="btn-motion bg-power-orange-solid mt-6 inline-flex min-h-11 items-center rounded-md px-6 text-base font-semibold text-white hover:bg-indigo-700"
+            >
+              Try again
+            </button>
           </div>
         ) : (
           <div className="mt-12 space-y-14">
@@ -92,7 +115,9 @@ export default function SafetyPage() {
                       key={user.id}
                       className="border-hairline flex flex-wrap items-center justify-between gap-3 border-b py-4"
                     >
-                      <p className="text-ink text-lg font-medium">{user.name}</p>
+                      <p className="text-ink min-w-0 text-lg font-medium [overflow-wrap:anywhere]">
+                        {user.name}
+                      </p>
                       <button
                         type="button"
                         onClick={() => unblock(user.id)}
@@ -128,7 +153,7 @@ export default function SafetyPage() {
                   reports.map((report) => (
                     <li key={report.id} className="border-hairline border-b py-5">
                       <p className="text-ink-muted text-sm">
-                        {report.targetType.charAt(0) + report.targetType.slice(1).toLowerCase()}
+                        {REPORT_TARGET_LABELS[report.targetType] ?? report.targetType}
                         <span aria-hidden> · </span>
                         <span
                           className={`font-semibold ${
@@ -138,9 +163,11 @@ export default function SafetyPage() {
                           {report.status === "RESOLVED" ? "Resolved" : "Being reviewed"}
                         </span>
                       </p>
-                      <p className="text-ink mt-1 text-lg leading-snug">{report.reason}</p>
+                      <p className="text-ink mt-1 text-lg leading-snug [overflow-wrap:anywhere]">
+                        {report.reason}
+                      </p>
                       {report.resolutionNote && (
-                        <p className="text-ink-body mt-2 max-w-[60ch] text-base leading-relaxed">
+                        <p className="text-ink-body mt-2 max-w-[60ch] whitespace-pre-line text-base leading-relaxed [overflow-wrap:anywhere]">
                           {report.resolutionNote}
                         </p>
                       )}

@@ -7,6 +7,7 @@ import { toast } from "@/lib/toast";
 import { redirectToMainLogin } from "@/lib/auth/redirect";
 import { isCommunityEligibleRole } from "@/lib/auth/roles";
 import { getCommunitySocket } from "@/lib/realtime/socket";
+import { REPORT_TARGET_LABELS, formatReportDate } from "@/modules/community/utils/reportLabels";
 
 type ReportItem = {
   id: string;
@@ -31,11 +32,11 @@ type ReportItem = {
 
 export default function ReportsPage() {
   const [reports, setReports] = useState<ReportItem[] | null>(null);
-  const [, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const loadReports = useCallback(async () => {
     try {
-      setIsLoading(true);
+      setLoadFailed(false);
       const session = await communityService.ensureSession();
       if (!isCommunityEligibleRole(session.role)) {
         redirectToMainLogin();
@@ -46,9 +47,9 @@ export default function ReportsPage() {
       const list = data?.items ?? [];
       setReports(Array.isArray(list) ? list : []);
     } catch (error) {
+      // Left as null this showed the loading skeleton forever.
+      setLoadFailed(true);
       toast.error(error instanceof Error ? error.message : "Failed to load reports");
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
@@ -88,11 +89,26 @@ export default function ReportsPage() {
         <CommunityPageHeader
           title="My reports"
           subtitle="Track what moderators decided on the reports you submitted."
-          badge="Safety"
         />
 
         <div className="mt-12">
-          {reports === null ? (
+          {loadFailed && reports === null ? (
+            <div role="alert" className="bg-paper-deep rounded-2xl px-6 py-14 text-center">
+              <p className="font-editorial text-ink text-3xl font-light">
+                Could not load your reports.
+              </p>
+              <p className="text-ink-body mx-auto mt-3 max-w-[44ch] text-base leading-relaxed">
+                Check your connection and try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadReports()}
+                className="btn-motion bg-power-orange-solid mt-6 inline-flex min-h-11 items-center rounded-md px-6 text-base font-semibold text-white hover:bg-indigo-700"
+              >
+                Try again
+              </button>
+            </div>
+          ) : reports === null ? (
             <div
               aria-busy="true"
               aria-label="Loading your reports"
@@ -117,9 +133,7 @@ export default function ReportsPage() {
               {reports.map((report) => (
                 <li key={report.id} className="border-hairline border-b py-6">
                   <p className="text-ink-muted flex flex-wrap items-center gap-x-2 text-sm">
-                    <span>
-                      {report.targetType.charAt(0) + report.targetType.slice(1).toLowerCase()}
-                    </span>
+                    <span>{REPORT_TARGET_LABELS[report.targetType] ?? report.targetType}</span>
                     <span aria-hidden>·</span>
                     <span
                       className={`font-semibold ${
@@ -129,13 +143,13 @@ export default function ReportsPage() {
                       {statusLabel(report.status)}
                     </span>
                     <span aria-hidden>·</span>
-                    <span>{new Date(report.createdAt).toLocaleDateString()}</span>
+                    <span>{formatReportDate(report.createdAt)}</span>
                   </p>
-                  <p className="font-editorial text-ink mt-2 text-2xl font-normal leading-tight">
+                  <p className="font-editorial text-ink mt-2 text-2xl font-normal leading-tight [overflow-wrap:anywhere]">
                     {report.reason}
                   </p>
                   {report.details && (
-                    <p className="text-ink-body mt-2 max-w-[60ch] text-base leading-relaxed">
+                    <p className="text-ink-body mt-2 max-w-[60ch] whitespace-pre-line text-base leading-relaxed [overflow-wrap:anywhere]">
                       {report.details}
                     </p>
                   )}
@@ -149,7 +163,7 @@ export default function ReportsPage() {
                   {report.resolutionNote && (
                     <blockquote className="border-ink mt-4 border-l-2 pl-4">
                       <p className="text-ink-muted text-sm">Moderator note</p>
-                      <p className="text-ink mt-1 text-base leading-relaxed">
+                      <p className="text-ink mt-1 whitespace-pre-line text-base leading-relaxed [overflow-wrap:anywhere]">
                         {report.resolutionNote}
                       </p>
                     </blockquote>
