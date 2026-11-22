@@ -32,6 +32,13 @@ interface WriteBlogClientProps {
 }
 
 const EXCERPT_MAX_LENGTH = 300;
+// Mirror the server's limits (blogCreateSchema). Without them a value the server
+// rejects made every autosave fail with no hint of why.
+const TITLE_MIN_LENGTH = 3;
+const TITLE_MAX_LENGTH = 200;
+const TAG_MAX_LENGTH = 40;
+const MAX_TAGS = 8;
+const AUTOSAVE_RETRY_MS = 8000;
 const AUTOSAVE_DEBOUNCE_MS = 2500;
 
 type FormSnapshot = {
@@ -105,6 +112,7 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
   const [postStatus, setPostStatus] = useState<"DRAFT" | "PUBLISHED" | null>(null);
 
   const [isLoading, setIsLoading] = useState(mode === "edit");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [autosaveState, setAutosaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -124,6 +132,7 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
 
   const init = useCallback(async () => {
     try {
+      setLoadFailed(false);
       const session = await communityService.ensureSession();
       if (!isCommunityEligibleRole(session.role)) {
         redirectToMainLogin();
@@ -194,6 +203,9 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
         };
       }
     } catch (error) {
+      // In edit mode a blank editor would look like an empty post, and saving
+      // from it could overwrite the real one. Say the load failed instead.
+      if (mode === "edit") setLoadFailed(true);
       toast.error(error instanceof Error ? error.message : "Failed to load editor");
     } finally {
       setIsLoading(false);
@@ -207,9 +219,9 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
   const parseTags = () =>
     tagsInput
       .split(",")
-      .map((tag) => tag.trim())
+      .map((tag) => tag.trim().slice(0, TAG_MAX_LENGTH))
       .filter(Boolean)
-      .slice(0, 8);
+      .slice(0, MAX_TAGS);
 
   // Signals only mean anything alongside a subject — dropping them the moment
   // the subject is removed keeps a stale answer from lingering unseen.
@@ -220,7 +232,9 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
 
   const buildPayload = useCallback(
     () => ({
-      title: title.trim() || undefined,
+      // Under 3 characters the server rejects the whole save, so hold it back
+      // until it is a real title (the field says so).
+      title: title.trim().length >= TITLE_MIN_LENGTH ? title.trim() : undefined,
       excerpt: excerpt.trim() || undefined,
       category,
       sport: sport || null,
@@ -315,10 +329,17 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
   // A category has to be picked before there is anything worth saving — it is
   // the one thing the composer cannot derive on its own.
   const hasCategory = category.trim().length > 0;
+  // Picking a category alone used to create a real draft 2.5 seconds later, which
+  // is where the pile of empty "Untitled experience" drafts came from. A new post
+  // is only created once there is something in it.
+  const hasAnyContent = Boolean(
+    title.trim() || excerpt.trim() || htmlToText(content).trim() || coverImageKey
+  );
 
   // ── Silent autosave (debounced) ─────────────────────────────────────────
   const autosave = useCallback(async () => {
     if (autosavingRef.current || isPublishing || isSavingDraft || !hasCategory) return;
+    if (!activeBlogId && !hasAnyContent) return;
 
     autosavingRef.current = true;
     setAutosaveState("saving");
@@ -342,13 +363,31 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
     } finally {
       autosavingRef.current = false;
     }
-  }, [activeBlogId, postStatus, isPublishing, isSavingDraft, hasCategory, buildPayload, markSaved]);
+  }, [
+    activeBlogId,
+    postStatus,
+    isPublishing,
+    isSavingDraft,
+    hasCategory,
+    hasAnyContent,
+    buildPayload,
+    markSaved,
+  ]);
 
   useEffect(() => {
     if (isLoading || !isDirty || !hasCategory) return;
+    if (!activeBlogId && !hasAnyContent) return;
     const timer = setTimeout(() => void autosave(), AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [title, excerpt, category, sport, tagsInput, coverImageKey, content, subject, signals, attendedAt, isDirty, isLoading, hasCategory, autosave]); // prettier-ignore
+  }, [title, excerpt, category, sport, tagsInput, coverImageKey, content, subject, signals, attendedAt, isDirty, isLoading, hasCategory, hasAnyContent, activeBlogId, autosave]); // prettier-ignore
+
+  // The indicator says "retrying", so actually retry. Before this a failed save
+  // sat there until the next keystroke.
+  useEffect(() => {
+    if (autosaveState !== "error") return;
+    const timer = setTimeout(() => void autosave(), AUTOSAVE_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [autosaveState, autosave]);
 
   const hasSomethingToPublish = () => Boolean(htmlToText(content).trim() || coverImageKey);
 
@@ -430,7 +469,7 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
   const saveIndicator = useMemo(() => {
     if (autosaveState === "saving") return "Saving";
     if (autosaveState === "saved" && !isDirty) return "Saved";
-    if (autosaveState === "error") return "Could not save, retrying";
+    if (autosaveState === "error") return "Could not save, trying again";
     return null;
   }, [autosaveState, isDirty]);
 
@@ -443,6 +482,31 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
       >
         <div className="bg-ink/10 h-10 w-3/4 animate-pulse rounded-sm" />
         <div className="bg-ink/10 h-48 animate-pulse rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div role="alert" className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6">
+        <div className="bg-paper-deep rounded-3xl px-6 py-16 text-center">
+          <p className="font-editorial text-ink text-4xl font-light">
+            Could not open this experience.
+          </p>
+          <p className="text-ink-body mx-auto mt-3 max-w-[44ch] text-base leading-relaxed">
+            Nothing was changed. Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setIsLoading(true);
+              void init();
+            }}
+            className="btn-motion bg-power-orange-solid mt-7 inline-flex min-h-11 items-center rounded-md px-6 text-base font-semibold text-white hover:bg-indigo-700"
+          >
+            Try again
+          </button>
+        </div>
       </div>
     );
   }
@@ -500,14 +564,34 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
           value={title}
           rows={1}
           aria-label="Title"
+          maxLength={TITLE_MAX_LENGTH}
           onChange={(event) => {
-            setTitle(event.target.value);
+            // A title is one line; a pasted line break becomes a space.
+            setTitle(event.target.value.replace(/\s*\n\s*/g, " "));
             event.target.style.height = "auto";
             event.target.style.height = `${event.target.scrollHeight}px`;
           }}
+          onKeyDown={(event) => {
+            // Enter in a title box used to insert a line break; it should leave it.
+            if (event.key === "Enter") event.preventDefault();
+          }}
           placeholder="Give it a title"
-          className="font-editorial text-ink placeholder:text-ink-ash mt-2 w-full resize-none bg-transparent text-4xl font-light leading-[1.1] outline-none sm:text-5xl"
+          aria-describedby="write-title-hint"
+          className="font-editorial text-ink placeholder:text-ink-ash mt-2 w-full resize-none overflow-hidden bg-transparent text-4xl font-light leading-[1.1] outline-none sm:text-5xl"
         />
+        {title.trim().length > 0 && title.trim().length < TITLE_MIN_LENGTH ? (
+          <p id="write-title-hint" className="text-ink-body mt-1 text-sm">
+            A title needs at least {TITLE_MIN_LENGTH} characters. It is not saved until it does.
+          </p>
+        ) : title.length > TITLE_MAX_LENGTH - 40 ? (
+          <p id="write-title-hint" className="text-ink-muted mt-1 text-sm tabular-nums">
+            {title.length} of {TITLE_MAX_LENGTH} characters
+          </p>
+        ) : (
+          <span id="write-title-hint" className="sr-only">
+            Optional. Up to {TITLE_MAX_LENGTH} characters.
+          </span>
+        )}
 
         <div className="mt-6">
           <ImageBlockUploader
@@ -596,8 +680,17 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
               value={tagsInput}
               onChange={(event) => setTagsInput(event.target.value)}
               placeholder="Separate with commas"
+              aria-describedby="write-tags-hint"
               className={`${fieldCls} h-12`}
             />
+            <p id="write-tags-hint" className="text-ink-muted mt-2 text-sm tabular-nums">
+              {tagsInput
+                .split(",")
+                .map((tag) => tag.trim())
+                .filter(Boolean).length > MAX_TAGS
+                ? `Only the first ${MAX_TAGS} tags are kept.`
+                : `Up to ${MAX_TAGS} tags, ${TAG_MAX_LENGTH} characters each.`}
+            </p>
           </div>
         </div>
 
@@ -612,7 +705,7 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
       </div>
 
       <div className="border-hairline bg-paper/95 sticky bottom-0 z-20 border-t backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-end gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-3 sm:gap-x-6 sm:px-6">
           <button
             type="button"
             onClick={() => setPreviewOpen(true)}
@@ -626,7 +719,7 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
               type="button"
               onClick={() => void saveDraft()}
               disabled={isSavingDraft || isPublishing}
-              className="btn-motion border-ink text-ink hover:bg-ink inline-flex min-h-11 items-center rounded-md border px-5 text-base font-semibold hover:text-white disabled:opacity-60"
+              className="btn-motion border-ink text-ink hover:bg-ink inline-flex min-h-11 items-center rounded-md border px-4 text-base font-semibold hover:text-white disabled:opacity-60 sm:px-5"
             >
               {isSavingDraft ? "Saving" : "Save draft"}
             </button>
@@ -635,7 +728,7 @@ export default function WriteBlogClient({ mode, blogId }: WriteBlogClientProps) 
             type="button"
             onClick={() => void publish()}
             disabled={isPublishing || isSavingDraft}
-            className="btn-motion bg-power-orange-solid inline-flex min-h-11 items-center gap-2 rounded-md px-6 text-base font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            className="btn-motion bg-power-orange-solid inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-base font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 sm:px-6"
           >
             {isPublishing ? "Publishing" : postStatus === "PUBLISHED" ? "Update" : "Publish"}
           </button>
