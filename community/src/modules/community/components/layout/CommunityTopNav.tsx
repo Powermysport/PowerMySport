@@ -20,6 +20,7 @@ import {
   UserX,
   ExternalLink,
   ChevronDown,
+  X,
   MessagesSquare,
   Heart,
   Compass,
@@ -35,6 +36,43 @@ const SETTINGS_ITEMS = [
   { href: "/reports", icon: FileWarning, label: "Reports" },
   { href: "/safety", icon: UserX, label: "Safety" },
   { href: "/privacy", icon: Shield, label: "Privacy" },
+];
+
+/** The main destinations, shared by the desktop bar and the mobile drawer so the
+ *  two lists cannot drift (the drawer listed Contributors twice). */
+const MAIN_NAV = [
+  { href: "/", match: (p: string) => p === "/", icon: House, label: "Home" },
+  {
+    href: "/discover",
+    match: (p: string) => p.startsWith("/discover"),
+    icon: Compass,
+    label: "Discover",
+  },
+  {
+    href: "/chats?sidebar=conversations",
+    match: (p: string) => p.startsWith("/chats"),
+    icon: MessagesSquare,
+    label: "Chats",
+    badgeKey: "chats" as const,
+  },
+  {
+    href: "/experiences",
+    match: (p: string) => p.startsWith("/experiences"),
+    icon: Newspaper,
+    label: "Experiences",
+  },
+  {
+    href: "/questions",
+    match: (p: string) => p.startsWith("/questions"),
+    icon: MessageSquare,
+    label: "Questions",
+  },
+  {
+    href: "/contributors",
+    match: (p: string) => p.startsWith("/contributors"),
+    icon: Trophy,
+    label: "Contributors",
+  },
 ];
 
 export default function CommunityTopNav() {
@@ -142,6 +180,33 @@ export default function CommunityTopNav() {
     return () => document.removeEventListener("mousedown", handler);
   }, [isSettingsOpen]);
 
+  // The drawer lives in the header, which stays mounted across navigation, so a
+  // link that did not close it left it open on top of the next page.
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+    setIsSettingsOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isSettingsOpen && !isMobileMenuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsSettingsOpen(false);
+      setIsMobileMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isSettingsOpen, isMobileMenuOpen]);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [isMobileMenuOpen]);
+
   // ── hide on join pages ────────────────────────────────────────────────────
   if (pathname.startsWith("/join/")) return null;
 
@@ -181,53 +246,52 @@ export default function CommunityTopNav() {
           </div>
 
           {/* ── Desktop Center Nav ────────────────────────────────────────── */}
-          <div className="hidden flex-1 items-center justify-center gap-0.5 lg:mx-1 lg:flex xl:mx-2">
-            <Link href="/" className={navLinkCls(pathname === "/")}>
-              <House size={16} />
-              Home
-            </Link>
-
-            <Link href="/discover" className={navLinkCls(pathname.startsWith("/discover"))}>
-              <Compass size={16} />
-              Discover
-            </Link>
-
-            <Link
-              href="/chats?sidebar=conversations"
-              className={`relative ${navLinkCls(pathname.startsWith("/chats"))}`}
-            >
-              <MessagesSquare size={16} />
-              Chats
-              {unreadChatsCount > 0 && (
-                <span className="bg-power-orange-solid ring-paper absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold text-white ring-2">
-                  {unreadChatsCount > 99 ? "99+" : unreadChatsCount}
-                </span>
-              )}
-            </Link>
-
-            <Link href="/experiences" className={navLinkCls(pathname.startsWith("/experiences"))}>
-              <Newspaper size={16} />
-              Experiences
-            </Link>
-
-            <Link href="/questions" className={navLinkCls(pathname.startsWith("/questions"))}>
-              <MessageSquare size={16} />
-              Questions
-            </Link>
-            <Link href="/contributors" className={navLinkCls(pathname.startsWith("/contributors"))}>
-              <Trophy size={16} />
-              Contributors
-            </Link>
-          </div>
+          <nav
+            aria-label="Community"
+            className="hidden flex-1 items-center justify-center gap-0.5 lg:mx-1 lg:flex xl:mx-2"
+          >
+            {MAIN_NAV.map(({ href, match, icon: Icon, label, badgeKey }) => {
+              const active = match(pathname);
+              const badge = badgeKey === "chats" ? unreadChatsCount : 0;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative ${navLinkCls(active)}`}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  {label}
+                  {badge > 0 && (
+                    <span
+                      role="img"
+                      aria-label={`${badge} unread`}
+                      className="bg-power-orange-solid ring-paper absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold text-white ring-2"
+                    >
+                      {badge > 99 ? "99+" : badge}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
 
           {/* ── Desktop Right Actions ─────────────────────────────────────── */}
           <div className="hidden flex-shrink-0 items-center justify-end gap-2 lg:flex xl:gap-3">
             {/* Notifications */}
             <Link
               href="/notifications"
-              className="text-ink-body hover:bg-paper-deep hover:text-ink relative inline-flex h-10 w-10 items-center justify-center rounded-lg transition-colors duration-200"
+              aria-label={
+                unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"
+              }
+              aria-current={pathname.startsWith("/notifications") ? "page" : undefined}
+              className={`hover:bg-paper-deep hover:text-ink relative inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors duration-200 ${
+                pathname.startsWith("/notifications")
+                  ? "text-power-orange-solid bg-paper-deep"
+                  : "text-ink-body"
+              }`}
             >
-              <Bell size={18} />
+              <Bell size={18} aria-hidden="true" />
               {unreadCount > 0 && (
                 <span className="bg-power-orange-solid ring-paper absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold text-white ring-2">
                   {unreadCount > 99 ? "99+" : unreadCount}
@@ -240,7 +304,9 @@ export default function CommunityTopNav() {
               <button
                 type="button"
                 onClick={() => setIsSettingsOpen((prev) => !prev)}
-                className={`inline-flex min-h-10 items-center gap-1 rounded-md px-2.5 py-2 text-sm font-medium transition-colors duration-200 xl:px-3 ${
+                aria-haspopup="menu"
+                aria-expanded={isSettingsOpen}
+                className={`inline-flex min-h-11 items-center gap-1 rounded-md px-2.5 py-2 text-sm font-medium transition-colors duration-200 xl:px-3 ${
                   isSettingsActive
                     ? "text-power-orange-solid bg-paper-deep"
                     : "text-ink-body hover:bg-paper-deep hover:text-ink"
@@ -249,6 +315,7 @@ export default function CommunityTopNav() {
                 More
                 <ChevronDown
                   size={14}
+                  aria-hidden="true"
                   className={`transition-transform duration-200 ${isSettingsOpen ? "rotate-180" : ""}`}
                 />
               </button>
@@ -260,7 +327,8 @@ export default function CommunityTopNav() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -6, scale: 0.97 }}
                     transition={{ duration: 0.15, ease: "easeOut" }}
-                    className="border-hairline absolute right-0 top-[calc(100%+8px)] z-50 min-w-48 overflow-hidden rounded-xl border bg-white shadow-lg"
+                    role="menu"
+                    className="border-hairline bg-paper absolute right-0 top-[calc(100%+8px)] z-50 min-w-52 overflow-hidden rounded-lg border"
                   >
                     <div className="px-3 pb-1 pt-3">
                       <p className="text-ink-muted text-xs font-medium">Settings</p>
@@ -270,11 +338,13 @@ export default function CommunityTopNav() {
                         key={href}
                         href={href}
                         onClick={() => setIsSettingsOpen(false)}
-                        className={`hover:bg-paper-deep flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium transition-colors duration-200 ${
+                        role="menuitem"
+                        aria-current={pathname.startsWith(href) ? "page" : undefined}
+                        className={`hover:bg-paper-deep flex min-h-11 items-center gap-2.5 px-3 text-base font-medium transition-colors duration-200 ${
                           pathname.startsWith(href) ? "text-power-orange-solid" : "text-ink-body"
                         }`}
                       >
-                        <Icon size={16} />
+                        <Icon size={16} aria-hidden="true" />
                         {label}
                       </Link>
                     ))}
@@ -289,11 +359,14 @@ export default function CommunityTopNav() {
           <div className="flex items-center gap-2 lg:hidden">
             <Link
               href="/notifications"
+              aria-label={
+                unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"
+              }
               className="text-ink-body hover:bg-paper-deep relative inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors duration-200"
             >
-              <Bell size={18} />
+              <Bell size={18} aria-hidden="true" />
               {unreadCount > 0 && (
-                <span className="bg-power-orange-solid ring-paper absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-semibold text-white ring-2">
+                <span className="bg-power-orange-solid ring-paper absolute right-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold text-white ring-2">
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
               )}
@@ -305,7 +378,7 @@ export default function CommunityTopNav() {
               aria-expanded={isMobileMenuOpen}
               className="border-hairline text-ink hover:border-ink/40 inline-flex h-11 w-11 items-center justify-center rounded-lg border bg-white transition-colors duration-200"
             >
-              <Menu size={18} />
+              <Menu size={18} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -334,19 +407,14 @@ export default function CommunityTopNav() {
                 >
                   {/* Header */}
                   <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-ink-muted text-sm font-medium">Navigate</p>
-                      <h2 className="font-editorial text-ink mt-1 text-2xl font-light">
-                        Community menu
-                      </h2>
-                    </div>
+                    <h2 className="font-editorial text-ink text-2xl font-light">Community menu</h2>
                     <button
                       type="button"
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className="border-hairline text-ink hover:border-ink/40 inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-white transition-colors duration-200"
+                      className="border-hairline text-ink hover:border-ink/40 inline-flex h-11 w-11 items-center justify-center rounded-lg border bg-white transition-colors duration-200"
                       aria-label="Close navigation menu"
                     >
-                      <span className="text-lg leading-none">×</span>
+                      <X size={18} aria-hidden="true" />
                     </button>
                   </div>
 
@@ -359,11 +427,11 @@ export default function CommunityTopNav() {
                       className="hover:bg-paper-deep flex items-center gap-3 rounded-lg px-3 py-3 transition-colors duration-200"
                     >
                       <span className="bg-paper-deep text-ink flex h-10 w-10 items-center justify-center rounded-lg">
-                        <ExternalLink size={18} />
+                        <ExternalLink size={18} aria-hidden="true" />
                       </span>
                       <div>
-                        <p className="text-sm font-semibold text-slate-900">Main App</p>
-                        <p className="text-xs text-slate-500">Return to main site</p>
+                        <p className="text-ink text-base font-semibold">Main app</p>
+                        <p className="text-ink-muted text-sm">Return to the main site</p>
                       </div>
                     </a>
                   </div>
@@ -372,46 +440,49 @@ export default function CommunityTopNav() {
                   <p className="text-ink-muted mb-2 mt-5 px-1 text-sm font-medium">Main</p>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { href: "/", icon: House, label: "Home" },
+                      ...MAIN_NAV,
                       {
-                        href: "/chats?sidebar=conversations",
-                        icon: MessagesSquare,
-                        label: "Chats",
-                        badge: unreadChatsCount,
+                        href: "/following",
+                        match: (p: string) => p.startsWith("/following"),
+                        icon: Heart,
+                        label: "Following",
                       },
-                      { href: "/discover", icon: Compass, label: "Discover" },
-                      { href: "/experiences", icon: Newspaper, label: "Experiences" },
-                      { href: "/questions", icon: MessageSquare, label: "Questions" },
-                      {
-                        href: "/contributors",
-                        icon: Trophy,
-                        label: "Contributors",
-                      },
-                      { href: "/following", icon: Heart, label: "Following" },
-                    ].map(({ href, icon: Icon, label, badge }) => (
-                      <Link
-                        key={href}
-                        href={href}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="border-hairline text-ink-body hover:border-ink/40 hover:text-ink relative inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-white px-3 py-3 text-sm font-medium transition-colors duration-200"
-                      >
-                        <Icon size={15} />
-                        {label}
-                        {!!badge && badge > 0 && (
-                          <span className="bg-power-orange-solid ring-paper absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold text-white ring-2">
-                            {badge > 99 ? "99+" : badge}
-                          </span>
-                        )}
-                      </Link>
-                    ))}
+                    ].map((item) => {
+                      const { href, icon: Icon, label } = item;
+                      const badge =
+                        "badgeKey" in item && item.badgeKey === "chats" ? unreadChatsCount : 0;
+                      return (
+                        <Link
+                          key={href}
+                          href={href}
+                          aria-current={item.match(pathname) ? "page" : undefined}
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          className={`border-hairline hover:border-ink/40 hover:text-ink relative inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-white px-3 py-3 text-sm font-medium transition-colors duration-200 ${
+                            item.match(pathname) ? "text-power-orange-solid" : "text-ink-body"
+                          }`}
+                        >
+                          <Icon size={15} aria-hidden="true" />
+                          {label}
+                          {badge > 0 && (
+                            <span
+                              role="img"
+                              aria-label={`${badge} unread`}
+                              className="bg-power-orange-solid ring-paper absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold text-white ring-2"
+                            >
+                              {badge > 99 ? "99+" : badge}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
 
-                    {/* Notifications — full-width to accommodate badge */}
+                    {/* Notifications: full width to make room for the count */}
                     <Link
                       href="/notifications"
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="border-hairline text-ink-body hover:border-ink/40 hover:text-ink col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-white px-3 py-3 text-sm font-medium transition-colors duration-200"
                     >
-                      <Bell size={15} />
+                      <Bell size={15} aria-hidden="true" />
                       Notifications
                       {unreadCount > 0 && (
                         <span className="bg-power-orange-solid inline-flex min-w-5 items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-semibold text-white">
@@ -419,44 +490,26 @@ export default function CommunityTopNav() {
                         </span>
                       )}
                     </Link>
-                    <Link
-                      href="/reports"
-                      className="border-hairline text-ink-body hover:border-ink/40 hover:text-ink inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-white px-3 py-3 text-sm font-medium transition-colors duration-200"
-                    >
-                      <FileWarning size={15} />
-                      Reports
-                    </Link>
-                    <Link
-                      href="/contributors"
-                      className="border-hairline text-ink-body hover:border-ink/40 hover:text-ink inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-white px-3 py-3 text-sm font-medium transition-colors duration-200"
-                    >
-                      <Trophy size={15} />
-                      Contributors
-                    </Link>
-
-                    <Link
-                      href="/safety"
-                      className="border-hairline text-ink-body hover:border-ink/40 hover:text-ink inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-white px-3 py-3 text-sm font-medium transition-colors duration-200"
-                    >
-                      <UserX size={15} />
-                      Safety
-                    </Link>
-                    <Link
-                      href="/privacy"
-                      className="border-hairline text-ink-body hover:border-ink/40 hover:text-ink inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-white px-3 py-3 text-sm font-medium transition-colors duration-200"
-                    >
-                      <Shield size={15} />
-                      Privacy
-                    </Link>
                   </div>
 
-                  {/* Tip */}
-                  <div className="bg-paper-deep mt-4 rounded-xl p-4">
-                    <p className="text-ink text-sm font-medium">Quick note</p>
-                    <p className="text-ink-body mt-2 text-sm leading-6">
-                      Use the drawer to move fast on mobile. The page keeps your current context
-                      while navigating.
-                    </p>
+                  <p className="text-ink-muted mb-2 mt-5 px-1 text-sm font-medium">Account</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {SETTINGS_ITEMS.filter((item) => item.href !== "/following").map(
+                      ({ href, icon: Icon, label }) => (
+                        <Link
+                          key={href}
+                          href={href}
+                          aria-current={pathname.startsWith(href) ? "page" : undefined}
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          className={`border-hairline hover:border-ink/40 hover:text-ink inline-flex min-h-11 items-center justify-center gap-2 rounded-md border bg-white px-3 py-3 text-sm font-medium transition-colors duration-200 ${
+                            pathname.startsWith(href) ? "text-power-orange-solid" : "text-ink-body"
+                          }`}
+                        >
+                          <Icon size={15} aria-hidden="true" />
+                          {label}
+                        </Link>
+                      )
+                    )}
                   </div>
                 </motion.div>
               </motion.div>
