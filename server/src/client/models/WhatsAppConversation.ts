@@ -29,6 +29,13 @@ export interface WhatsAppConversationDocument extends Document {
     turn: number;
     createdAt: Date;
   };
+  /** The language the parent chose to chat in. Unset until they choose, and then English. */
+  language?: "en" | "hi" | "pa";
+  /**
+   * The parent's first message, kept while they are asked which language to chat in, and answered
+   * once they choose. Removed with the conversation like everything else here.
+   */
+  awaitingLanguage?: { text?: string; since: Date };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -55,6 +62,14 @@ const whatsAppConversationSchema = new Schema<WhatsAppConversationDocument>(
           turn: { type: Number, required: true },
           createdAt: { type: Date, required: true },
         },
+        { _id: false }
+      ),
+      required: false,
+    },
+    language: { type: String, enum: ["en", "hi", "pa"] },
+    awaitingLanguage: {
+      type: new Schema(
+        { text: { type: String, maxlength: 1000 }, since: { type: Date, required: true } },
         { _id: false }
       ),
       required: false,

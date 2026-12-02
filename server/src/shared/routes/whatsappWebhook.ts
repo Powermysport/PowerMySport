@@ -33,22 +33,20 @@ import {
   type WhatsAppAnswer,
 } from "../services/whatsappAssistantService";
 import {
-  ASK_TEAM_BUTTON,
-  FEEDBACK_BUTTONS,
-  NEXT_STEPS_BODY,
-  NEXT_STEPS_BUTTON,
-  NEXT_STEP_ROWS,
-  TEAM_OFFER_BODY,
-  TOPIC_MENU_BODY,
-  WELCOME_BUTTON,
-  WELCOME_ROWS,
+  askTeamButton,
+  feedbackButtons,
+  nextStepRows,
+  nextStepsBody,
+  nextStepsButton,
   splitLinkButton,
+  teamOfferBody,
+  topicMenuBody,
+  welcomeButton,
+  welcomeRows,
 } from "../services/whatsappInteractive";
-import {
-  FIRST_CONTACT_NOTICE,
-  FIRST_CONTACT_NOTICE_MEMBER,
-  claimInboundMessage,
-} from "../services/whatsappPilot";
+import { firstContactNotice, claimInboundMessage } from "../services/whatsappPilot";
+import { t } from "../services/whatsappCopy";
+import { DEFAULT_LANGUAGE, runInLanguage } from "../services/whatsappLanguage";
 import { mayUseAssistant } from "../services/whatsappPilotNumbers";
 import {
   extractDeliveryStatuses,
@@ -98,9 +96,12 @@ async function handleInboundMessage(message: InboundWhatsAppMessage): Promise<vo
   // First time we hear from this number: say what this is and how to stop it,
   // before the answer, as its own message.
   if (answer.firstContact) {
+    // In the language the parent chose, when they were asked.
     await sendWhatsAppText(
       message.from,
-      answer.known ? FIRST_CONTACT_NOTICE_MEMBER : FIRST_CONTACT_NOTICE
+      runInLanguage(answer.language ?? DEFAULT_LANGUAGE, () =>
+        firstContactNotice(Boolean(answer.known))
+      )
     );
   }
   await deliver(message.from, answer);
@@ -112,12 +113,17 @@ async function handleInboundMessage(message: InboundWhatsAppMessage): Promise<vo
  * list of next steps follows the guidance it belongs to as its own short message.
  */
 export async function deliver(to: string, answer: WhatsAppAnswer): Promise<void> {
+  // Menus, buttons and the lines sent with them are written in the language of the answer.
+  await runInLanguage(answer.language ?? DEFAULT_LANGUAGE, () => deliverInLanguage(to, answer));
+}
+
+async function deliverInLanguage(to: string, answer: WhatsAppAnswer): Promise<void> {
   if (answer.menu) {
-    await sendWhatsAppList(to, answer.reply, WELCOME_BUTTON, WELCOME_ROWS);
+    await sendWhatsAppList(to, answer.reply, welcomeButton(), welcomeRows());
     return;
   }
   if (answer.feedbackPrompt) {
-    await sendWhatsAppButtons(to, answer.reply, FEEDBACK_BUTTONS);
+    await sendWhatsAppButtons(to, answer.reply, feedbackButtons());
     return;
   }
   if (answer.buttons?.length) {
@@ -133,28 +139,23 @@ export async function deliver(to: string, answer: WhatsAppAnswer): Promise<void>
   }
   // A payment or a time to pick comes after the words it belongs to, as its own message.
   if (answer.payLink) {
-    await sendWhatsAppLinkButton(
-      to,
-      "Tap below to pay. The time is held for 15 minutes and is booked once the payment goes through.",
-      answer.payLink.label,
-      answer.payLink.url
-    );
+    await sendWhatsAppLinkButton(to, t("payBody"), answer.payLink.label, answer.payLink.url);
   }
   if (answer.slotPicker?.rows.length) {
     await sendWhatsAppList(
       to,
-      `Open times with ${answer.slotPicker.expertName} (Indian time). Pick one to book.`,
-      "See open times",
+      `${t("slotsBodyBefore")} ${answer.slotPicker.expertName} ${t("slotsBodyAfter")}`,
+      t("slotsButton"),
       answer.slotPicker.rows
     );
   }
   if (answer.teamOffer) {
-    await sendWhatsAppButtons(to, TEAM_OFFER_BODY, [ASK_TEAM_BUTTON]);
+    await sendWhatsAppButtons(to, teamOfferBody(), [askTeamButton()]);
   }
   if (answer.nextSteps) {
-    await sendWhatsAppList(to, NEXT_STEPS_BODY, NEXT_STEPS_BUTTON, NEXT_STEP_ROWS);
+    await sendWhatsAppList(to, nextStepsBody(), nextStepsButton(), nextStepRows());
   } else if (answer.topicMenu) {
-    await sendWhatsAppList(to, TOPIC_MENU_BODY, WELCOME_BUTTON, WELCOME_ROWS);
+    await sendWhatsAppList(to, topicMenuBody(), welcomeButton(), welcomeRows());
   }
 }
 

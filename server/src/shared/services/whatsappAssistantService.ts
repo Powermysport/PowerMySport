@@ -16,12 +16,7 @@ import { forgetAllNotes, formatNotesForPrompt, getNotes } from "./whatsappNotes"
 import { decrementDailyMessageCount, checkChatRateLimit } from "./chatRateLimitService";
 import { retrieveRelevantChunks } from "./knowledgeRetrievalService";
 import { withdrawConsentForPhone } from "./whatsappConsent";
-import {
-  OPT_OUT_REPLY,
-  PILOT_PASSED_ON_REPLY,
-  PILOT_REPLY,
-  isOptOutMessage,
-} from "./whatsappPilot";
+import { optOutReply, PILOT_PASSED_ON_REPLY, PILOT_REPLY, isOptOutMessage } from "./whatsappPilot";
 import {
   addExchange,
   attachContactNumber,
@@ -33,17 +28,34 @@ import {
   setLatestFeedback,
 } from "./whatsappEnquiries";
 import {
-  FEEDBACK_BODY,
-  FEEDBACK_THANKS_HELPFUL,
-  FEEDBACK_THANKS_NOT_HELPFUL,
-  WELCOME_BODY,
+  askTeamButton,
+  feedbackBody,
+  feedbackThanksHelpful,
+  feedbackThanksNotHelpful,
+  welcomeBody,
   followUpReply,
   intentForReply,
   wantsMenu,
 } from "./whatsappInteractive";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_BUTTONS,
+  LANGUAGE_PROMPT,
+  LANGUAGE_ADDENDUM,
+  LANGUAGE_SET,
+  chooseLanguage,
+  currentLanguage,
+  holdForLanguage,
+  languageChoiceEnabled,
+  languageFromReply,
+  languageFromText,
+  languageState,
+  runInLanguage,
+  wantsLanguageChange,
+  type Language,
+} from "./whatsappLanguage";
 import { clipReply, formatForWhatsApp } from "./whatsappFormat";
 import {
-  INTAKE_CANCELLED,
   activeIntake,
   answerIntake,
   cancelIntake,
@@ -62,7 +74,8 @@ import {
   startAdaptiveTopic,
   type AdaptiveDeps,
 } from "./whatsappAdaptiveIntake";
-import { ASK_TEAM_BUTTON, ASK_TEAM_ID, type ReplyButton } from "./whatsappInteractive";
+import { ASK_TEAM_ID, type ReplyButton } from "./whatsappInteractive";
+import { t } from "./whatsappCopy";
 import { slotTapText } from "./whatsappExpertBooking";
 import { TEAM_THREAD_MS, WhatsAppEnquiry } from "../../client/models/WhatsAppEnquiry";
 import { MEDIA_FAILURE_REPLY, MediaError, readMedia, type MediaDeps } from "./whatsappMedia";
@@ -186,12 +199,10 @@ You can shortlist an upcoming tournament on a child's season plan, in two steps.
 - Never say an event is added until confirm_pending_action returns done: true. If the event cannot be entered, is already on the plan, or a limit is reached, say so plainly and do not add it.
 - Only one thing waits for a yes at a time. If they ask for something else before replying, set that up instead and say the earlier one is dropped.`;
 
-const FALLBACK_REPLY =
-  "Sorry, I couldn't put an answer together just now. Please try again in a minute, or tap below and someone from our team will get back to you here.";
-const UNSUPPORTED_REPLY =
-  "I can read text, voice notes, photos and PDFs for now. Could you send your question as one of those?";
-const DAILY_LIMIT_REPLY =
-  "You've reached today's limit of messages with me. Please message again tomorrow, or tap below and someone from our team will get back to you here.";
+const intakeCancelledReply = (): string => t("intakeCancelled");
+const fallbackReply = (): string => t("fallbackReply");
+const unsupportedReply = (): string => t("unsupportedReply");
+const dailyLimitReply = (): string => t("dailyLimitReply");
 
 /**
  * Keyed hash of a phone number, used as the conversation key. HMAC with a
@@ -360,6 +371,8 @@ export interface WhatsAppAnswer {
   payLink?: { url: string; label: string };
   /** Offer the team under the reply: the assistant answered a request the parent confirmed. */
   teamOffer?: boolean;
+  /** The language this was written in, so menus and notices sent with it match. Set while the language choice is on. */
+  language?: Language;
 }
 
 /** Records one intake exchange like any other and turns it into the answer to send. */
@@ -424,10 +437,83 @@ export async function answerWhatsAppMessage(
   mediaDeps: MediaDeps = {},
   adaptiveDeps: AdaptiveDeps = {}
 ): Promise<WhatsAppAnswer> {
+  const gate = await languageGate(message);
+  if (gate.answer) return gate.answer;
+  const answer = await runInLanguage(gate.language, () =>
+    answerInLanguage(gate.message ?? message, generate, mediaDeps, adaptiveDeps)
+  );
+  // The language is named on the answer only while the choice is on, so nothing else changes.
+  return languageChoiceEnabled() ? { ...answer, language: gate.language } : answer;
+}
+
+interface LanguageGate {
+  language: Language;
+  /** Set when the parent was only asked or told about the language: nothing else to answer. */
+  answer?: WhatsAppAnswer;
+  /** Set when a message kept while the language was asked for is now answered in its place. */
+  message?: InboundWhatsAppMessage;
+}
+
+/**
+ * Settles the language before anything is answered. A number with no chat is asked once, and its
+ * first message is kept and answered after the choice; "language" asks again; otherwise the chat's
+ * language is used, English where none was chosen (a chat that began before the choice existed).
+ */
+async function languageGate(message: InboundWhatsAppMessage): Promise<LanguageGate> {
+  if (!languageChoiceEnabled()) return { language: DEFAULT_LANGUAGE };
+  const text = message.text?.trim();
+  // STOP must work whatever else is pending, and is answered in the chat's language.
+  if (text && isOptOutMessage(text)) {
+    const kept = await languageState(hashPhone(message.from));
+    return { language: kept.language ?? DEFAULT_LANGUAGE };
+  }
+
+  const phoneHash = hashPhone(message.from);
+  const state = await languageState(phoneHash);
+  const firstContact = state.untouched && !state.language;
+  const chosen =
+    languageFromReply(message.replyId) ??
+    (state.asked || firstContact ? languageFromText(text) : undefined);
+
+  if (chosen) {
+    const held = await chooseLanguage(phoneHash, chosen);
+    if (held) {
+      return {
+        language: chosen,
+        message: { ...message, id: `${message.id}:held`, type: "text", text: held, replyId: null },
+      };
+    }
+    const reply = `${LANGUAGE_SET[chosen]}\n\n${runInLanguage(chosen, welcomeBody)}`;
+    return {
+      language: chosen,
+      answer: { reply, firstContact: state.untouched, menu: true, language: chosen },
+    };
+  }
+  if (firstContact || (!message.replyId && wantsLanguageChange(text))) {
+    await holdForLanguage(phoneHash, firstContact ? text : undefined);
+    return {
+      language: DEFAULT_LANGUAGE,
+      answer: {
+        reply: LANGUAGE_PROMPT,
+        firstContact: false,
+        buttons: LANGUAGE_BUTTONS,
+        language: DEFAULT_LANGUAGE,
+      },
+    };
+  }
+  return { language: state.language ?? DEFAULT_LANGUAGE };
+}
+
+async function answerInLanguage(
+  message: InboundWhatsAppMessage,
+  generate: ReplyGenerator,
+  mediaDeps: MediaDeps,
+  adaptiveDeps: AdaptiveDeps
+): Promise<WhatsAppAnswer> {
   const text = message.text?.trim();
   // A photo's caption arrives as text, but the photo is the message.
   const media = message.media;
-  if (!text && !media) return { reply: UNSUPPORTED_REPLY, firstContact: false };
+  if (!text && !media) return { reply: unsupportedReply(), firstContact: false };
 
   const phoneHash = hashPhone(message.from);
   // A tap on a list row or button carries an id; most taps are a question put in a sentence the
@@ -456,7 +542,7 @@ export async function answerWhatsAppMessage(
     await withdrawConsentForPhone(message.from).catch((err) =>
       log.error("could not withdraw WhatsApp consent", err)
     );
-    return { reply: OPT_OUT_REPLY, firstContact: false };
+    return { reply: optOutReply(), firstContact: false };
   }
 
   // Finishing and feedback cost no model call, so they do not use up the parent's daily messages
@@ -467,8 +553,8 @@ export async function answerWhatsAppMessage(
       return false;
     });
     return closed
-      ? { reply: FEEDBACK_BODY, firstContact: false, feedbackPrompt: true }
-      : { reply: FEEDBACK_THANKS_HELPFUL, firstContact: false };
+      ? { reply: feedbackBody(), firstContact: false, feedbackPrompt: true }
+      : { reply: feedbackThanksHelpful(), firstContact: false };
   }
   // The coach/academy intake asks its questions in code. While one is running, the parent's
   // message is the answer, unless they cancel, tap something else or send a photo or voice note.
@@ -492,7 +578,7 @@ export async function answerWhatsAppMessage(
       await cancelIntake(phoneHash).catch((err) => log.error("could not cancel the intake", err));
     } else if (text && isCancel(text)) {
       await cancelIntake(phoneHash).catch((err) => log.error("could not cancel the intake", err));
-      return intakeAnswer(phoneHash, message.from, text, { reply: INTAKE_CANCELLED });
+      return intakeAnswer(phoneHash, message.from, text, { reply: intakeCancelledReply() });
     } else if (text) {
       try {
         const step = intake.intake?.adaptive
@@ -507,7 +593,7 @@ export async function answerWhatsAppMessage(
         }
       } catch (err) {
         log.error("could not take the intake answer", err);
-        return { reply: FALLBACK_REPLY, firstContact: false, buttons: [ASK_TEAM_BUTTON] };
+        return { reply: fallbackReply(), firstContact: false, buttons: [askTeamButton()] };
       }
     }
   }
@@ -557,7 +643,7 @@ export async function answerWhatsAppMessage(
       if (started) return intakeAnswer(phoneHash, message.from, userMessage, started);
     } catch (err) {
       log.error("could not start the adaptive questions from a tap", err);
-      return { reply: FALLBACK_REPLY, firstContact: false, buttons: [ASK_TEAM_BUTTON] };
+      return { reply: fallbackReply(), firstContact: false, buttons: [askTeamButton()] };
     }
   }
 
@@ -576,7 +662,7 @@ export async function answerWhatsAppMessage(
       return intakeAnswer(phoneHash, message.from, userMessage, step);
     } catch (err) {
       log.error("could not start the topic questions", err);
-      return { reply: FALLBACK_REPLY, firstContact: false, buttons: [ASK_TEAM_BUTTON] };
+      return { reply: fallbackReply(), firstContact: false, buttons: [askTeamButton()] };
     }
   }
 
@@ -589,7 +675,7 @@ export async function answerWhatsAppMessage(
       return intakeAnswer(phoneHash, message.from, userMessage, step);
     } catch (err) {
       log.error("could not start the coach intake", err);
-      return { reply: FALLBACK_REPLY, firstContact: false, buttons: [ASK_TEAM_BUTTON] };
+      return { reply: fallbackReply(), firstContact: false, buttons: [askTeamButton()] };
     }
   }
   if (intent?.kind === "followup") {
@@ -608,7 +694,7 @@ export async function answerWhatsAppMessage(
       return { reply, firstContact: false };
     } catch (err) {
       log.error("could not record the follow-up request", err);
-      return { reply: FALLBACK_REPLY, firstContact: false, buttons: [ASK_TEAM_BUTTON] };
+      return { reply: fallbackReply(), firstContact: false, buttons: [askTeamButton()] };
     }
   }
   if (intent?.kind === "feedback") {
@@ -616,21 +702,24 @@ export async function answerWhatsAppMessage(
       log.error("could not record the feedback", err)
     );
     return {
-      reply: intent.value === "helpful" ? FEEDBACK_THANKS_HELPFUL : FEEDBACK_THANKS_NOT_HELPFUL,
+      reply: intent.value === "helpful" ? feedbackThanksHelpful() : feedbackThanksNotHelpful(),
       firstContact: false,
-      ...(intent.value === "not_helpful" ? { buttons: [ASK_TEAM_BUTTON] } : {}),
+      ...(intent.value === "not_helpful" ? { buttons: [askTeamButton()] } : {}),
     };
   }
 
   // A greeting is not a question: show the menu instead of asking the model to invent one.
   if (!intent && !media && !continued && text && wantsMenu(text)) {
     try {
-      const conversation = await WhatsAppConversation.findOne({ phoneHash }).select("_id").lean();
+      // An empty chat (made by asking for the language) is still a first contact.
+      const conversation = await WhatsAppConversation.findOne({ phoneHash })
+        .select("messages")
+        .lean();
       const { toolContext } = await identify(message.from, phoneHash, userMessage);
-      await appendTurn(phoneHash, userMessage, WELCOME_BODY, new Date());
+      await appendTurn(phoneHash, userMessage, welcomeBody(), new Date());
       return {
-        reply: WELCOME_BODY,
-        firstContact: !conversation,
+        reply: welcomeBody(),
+        firstContact: !conversation?.messages?.length,
         known: Boolean(toolContext.userId),
         menu: true,
       };
@@ -647,11 +736,11 @@ export async function answerWhatsAppMessage(
   // session, but here the conversation is one thread per number with no "new
   // chat", so a lifetime cap would lock a parent out for good.
   const limit = await checkChatRateLimit(limiterKey, 0, {
-    dailyReached: DAILY_LIMIT_REPLY,
-    lifetimeReached: DAILY_LIMIT_REPLY,
+    dailyReached: dailyLimitReply(),
+    lifetimeReached: dailyLimitReply(),
   });
   if (!limit.ok) {
-    return { reply: limit.message, firstContact: false, buttons: [ASK_TEAM_BUTTON] };
+    return { reply: limit.message, firstContact: false, buttons: [askTeamButton()] };
   }
 
   // A voice note or photo becomes the text the assistant answers. `modelMessage` is what it is
@@ -677,7 +766,7 @@ export async function answerWhatsAppMessage(
     const conversation = await WhatsAppConversation.findOne({ phoneHash })
       .select("messages")
       .lean();
-    const firstContact = !conversation;
+    const firstContact = !conversation?.messages?.length;
     const history: ChatHistoryMessage[] = (conversation?.messages ?? [])
       .slice(-HISTORY_MESSAGES)
       .map((m) => ({ role: m.role, content: m.content }));
@@ -691,7 +780,8 @@ export async function answerWhatsAppMessage(
     const systemPrompt =
       buildAssistantChatSystemPrompt(WHATSAPP_CHAT_TOOLS, chunks) +
       CHANNEL_ADDENDUM +
-      identityAddendum(Boolean(toolContext.userId), parent, notes);
+      identityAddendum(Boolean(toolContext.userId), parent, notes) +
+      LANGUAGE_ADDENDUM[currentLanguage()];
 
     let reply = "";
     for await (const piece of generate(systemPrompt, history, modelMessage, toolContext)) {
@@ -706,7 +796,7 @@ export async function answerWhatsAppMessage(
     // and can correct it.
     if (heard) {
       const shown = heard.length > 200 ? `${heard.slice(0, 200)}…` : heard;
-      reply = `I heard: "${shown}"\n\n${reply}`;
+      reply = `${t("heard")} "${shown}"\n\n${reply}`;
     }
     reply = clipReply(reply, MAX_REPLY_CHARS);
 
@@ -734,7 +824,7 @@ export async function answerWhatsAppMessage(
   } catch (err) {
     log.error("could not produce a reply", err);
     await decrementDailyMessageCount(limiterKey);
-    return { reply: FALLBACK_REPLY, firstContact: false, buttons: [ASK_TEAM_BUTTON] };
+    return { reply: fallbackReply(), firstContact: false, buttons: [askTeamButton()] };
   }
 }
 
@@ -749,13 +839,13 @@ export async function answerOutsidePilot(message: InboundWhatsAppMessage): Promi
   const pilot: WhatsAppAnswer = {
     reply: PILOT_REPLY,
     firstContact: false,
-    buttons: [ASK_TEAM_BUTTON],
+    buttons: [askTeamButton()],
   };
   try {
     if (text && isOptOutMessage(text)) {
       await forgetAllEnquiries(phoneHash);
       await WhatsAppConversation.deleteOne({ phoneHash });
-      return { reply: OPT_OUT_REPLY, firstContact: false };
+      return { reply: optOutReply(), firstContact: false };
     }
 
     if (message.replyId === ASK_TEAM_ID) {

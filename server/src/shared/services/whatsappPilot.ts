@@ -1,5 +1,6 @@
 import redis from "../../config/redis";
 import { normalizeIndianPhone } from "./WhatsAppNotificationService";
+import { TEXT, t } from "./whatsappCopy";
 
 /**
  * Small pieces the WhatsApp webhook needs to run as a pilot: who may talk to the
@@ -82,15 +83,17 @@ export function isOptOutMessage(text: string | null | undefined): boolean {
 }
 
 /** First message from a number that is not on an account: it also says what is remembered. */
-export const FIRST_CONTACT_NOTICE =
-  "Hi, I'm PowerMySport's AI assistant. Ask me anything about youth sports: tournaments, pathways, experts or choosing a sport. If you tell me about your child, I'll remember the basics (first name, age, sport, goal) so you don't have to repeat them. I keep this chat for 90 days and these notes for a year. Our team can read your questions and my answers, with your number, for up to 6 months, so we can improve PowerMySport and follow up with you. Say \"what do you remember\" to see them, \"forget\" to remove them, or STOP to delete everything.";
+export const FIRST_CONTACT_NOTICE = TEXT.firstContactNotice.en;
 
 /** First message from a number on an account: nothing is noted, the account is what is read. */
-export const FIRST_CONTACT_NOTICE_MEMBER =
-  "Hi, I'm PowerMySport's AI assistant. I can see the children on your PowerMySport account, so ask me about tournaments, your plan, rankings or experts. If you tell me about a child who is not on it yet, I can note the basics and send a link to add them. I keep this chat for 90 days and any notes for a year. Our team can read your questions and my answers, with your number, for up to 6 months, so we can improve PowerMySport and follow up with you. Send STOP at any time and I will delete everything.";
+export const FIRST_CONTACT_NOTICE_MEMBER = TEXT.firstContactNoticeMember.en;
 
-export const OPT_OUT_REPLY =
-  "Done. I have deleted this chat and anything I had noted about your children, and I will not message you again unless you write to us. You can start a new chat any time.";
+/** The notices in the language of the answer they go with (English when none was chosen). */
+export const firstContactNotice = (known: boolean): string =>
+  t(known ? "firstContactNoticeMember" : "firstContactNotice");
+
+export const OPT_OUT_REPLY = TEXT.optOutReply.en;
+export const optOutReply = (): string => t("optOutReply");
 
 export const PILOT_REPLY =
   "Hi, this is PowerMySport. Our WhatsApp assistant is being tested with a small group for now. Tap below and someone from our team will get back to you here; we then keep your number and your messages for up to 6 months to do that, and STOP deletes them. You can also ask on https://powermysport.com/ask.";

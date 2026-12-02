@@ -23,6 +23,7 @@ import {
   type IntakeReply,
 } from "./whatsappAcademyIntake";
 import { Player } from "../../client/models/Player";
+import { INTAKE_COPY, intakeCopy, type IntakeCopy } from "./whatsappIntakeCopy";
 import {
   cleanExtracted,
   geminiExtractor,
@@ -49,6 +50,9 @@ const log = __rootLog.child("whatsappAdaptiveIntake");
  * only reads what the parent wrote into fields (see whatsappIntakeExtractor.ts).
  */
 export const adaptiveIntakeEnabled = (): boolean => process.env.WHATSAPP_ADAPTIVE_INTAKE === "on";
+
+/** The intake's words in the language of the answer being written (English when none was chosen). */
+const copy = (): IntakeCopy => intakeCopy();
 
 /** Longest the parent waits for the model to read a message before the plain question is used. */
 export const EXTRACT_TIMEOUT_MS = 8000;
@@ -94,9 +98,9 @@ async function callExtractor(
 
 export const ADAPTIVE_YES_ID = "intake_yes";
 export const ADAPTIVE_CHANGE_ID = "intake_change";
-const CONFIRM_BUTTONS: ReplyButton[] = [
-  { id: ADAPTIVE_YES_ID, title: "Yes, correct" },
-  { id: ADAPTIVE_CHANGE_ID, title: "Change something" },
+const confirmButtons = (): ReplyButton[] => [
+  { id: ADAPTIVE_YES_ID, title: copy().yes },
+  { id: ADAPTIVE_CHANGE_ID, title: copy().change },
 ];
 
 /** Follow-up questions asked at most, however much is still missing. */
@@ -120,77 +124,37 @@ export const ADAPTIVE_TTL_MS = 2 * 60 * 60 * 1000;
 
 type Field = Exclude<AdaptiveAsking, "child" | "confirm" | "fix">;
 
-const QUESTION: Record<Field, string> = {
-  sport: "Which sport does your child play?",
-  age: "How old is your child?",
-  city: "Which city are you based in?",
-  area: "Which area or locality would suit for training? For example Sector 22 or Baner.",
-  timing: "What days and times work best? For example weekday evenings or weekend mornings.",
-  format: "Would you prefer group sessions or one-to-one?",
-  budget: "Do you have a monthly budget in mind? You can skip this.",
-  grade: "Which class is your child in, and which board? For example Class 9, CBSE.",
-  admission: "Is this for school admission, college admission, or both?",
-  targets: "Are there any schools or colleges you already have in mind? You can skip this.",
-  state: "Which state does your child compete or train in?",
-  support: "What kind of support are you looking for? For example fees, kit or travel.",
-  hours: "How many hours a week does your child train?",
-  experience: "What has your child played or achieved so far, and how do they train?",
-  goal: "Is there anything specific you would like us to help with?",
+/** Localities a parent would recognise, by city, so the example is never from another city. */
+const AREA_EXAMPLES: Record<string, string> = {
+  pune: "Kothrud or Baner",
+  mumbai: "Andheri or Powai",
+  delhi: "Dwarka or Saket",
+  "new delhi": "Dwarka or Saket",
+  gurgaon: "Sector 56 or Golf Course Road",
+  gurugram: "Sector 56 or Golf Course Road",
+  noida: "Sector 18 or Sector 62",
+  chandigarh: "Sector 22 or Sector 35",
+  mohali: "Phase 7 or Sector 70",
+  panchkula: "Sector 5 or Sector 11",
+  bengaluru: "Indiranagar or Whitefield",
+  bangalore: "Indiranagar or Whitefield",
+  hyderabad: "Gachibowli or Kondapur",
+  chennai: "Adyar or Anna Nagar",
+  kolkata: "Salt Lake or New Town",
+  ahmedabad: "Satellite or Bopal",
+  jaipur: "Malviya Nagar or Vaishali Nagar",
+  lucknow: "Gomti Nagar or Aliganj",
 };
 
-/** Wording that fits the kind of request better than the general question does. */
-const QUESTION_FOR: Partial<Record<EnquiryCategory, Partial<Record<Field, string>>>> = {
-  tournaments: {
-    experience:
-      "Has your child played any competitive tournaments before, or would this be the first?",
-  },
-  start: { experience: "Is your child just starting out, or already training somewhere?" },
-  coaching: {
-    experience:
-      "Where is your child at in the sport: just starting, playing regularly, or competing?",
-    goal: "What kind of coaching are you looking for, for example timings, budget or a coach for a tournament?",
-  },
-  sport: {
-    experience: "Which sports does your child play or enjoy at the moment?",
-    goal: "What would you like sport to do for your child, for example fitness, fun or a competitive path?",
-    hours: "How many hours a week could your child give to sport?",
-    budget: "Do you have a monthly budget for sport in mind? You can skip this.",
-  },
-  pathway: {
-    experience: "How far has your child come in the sport so far?",
-    goal: "What are you hoping your child's sporting path looks like?",
-  },
-  scholarships: {
-    experience:
-      "What has your child achieved so far in the sport, such as rankings, medals or state-level play?",
-    goal: "Is there a particular scholarship, sponsor or institution you have in mind?",
-  },
-  admissions: {
-    experience:
-      "What level does your child play at in the sport, and what have they achieved so far?",
-    goal: "What are you looking for, for example admission to a school or college through sport?",
-  },
-  fitness: {
-    goal: "What would you like help with, for example fitness, an injury or conditioning?",
-  },
-  other: { goal: "What would you like help with?" },
-};
-
-const questionFor = (category: EnquiryCategory, field: Field): string =>
-  QUESTION_FOR[category]?.[field] ?? QUESTION[field];
-
-const INTRO: Partial<Record<EnquiryCategory, string>> = {
-  tournaments: "That's great! We can help you understand the tournament pathway.",
-  sport: "Happy to help you choose the right sport.",
-  start: "Happy to help your child get started or improve.",
-  coaching:
-    "Happy to help you find a coach or book a trial. Our team will match you personally, so a few details first.",
-  pathway: "Happy to help you understand the sports pathway.",
-  scholarships:
-    "Happy to help with scholarships and sponsorships. A few details first so our team can look at the right options.",
-  admissions:
-    "Happy to help with school and college admissions through sport. A few details first so our team can guide you properly.",
-  fitness: "Happy to help with fitness and sports support.",
+/** The question for a detail. The area question gives examples only from the parent's own city. */
+export const questionFor = (category: EnquiryCategory, field: Field, city?: string): string => {
+  const words = copy();
+  if (field === "area") {
+    const example = city ? AREA_EXAMPLES[city.trim().toLowerCase()] : undefined;
+    // The table is written in English; the "or" between the two places follows the sentence.
+    return words.area(example?.replace(" or ", ` ${words.or} `));
+  }
+  return words.questionFor[category]?.[field] ?? words.question[field];
 };
 
 /**
@@ -236,23 +200,13 @@ export const ADAPTIVE_CATEGORY_FOR_REPLY: Record<string, EnquiryCategory> = {
   next_tournaments: "tournaments",
 };
 
-const FIX_QUESTION = "No problem. What should I change? Tell me in your own words.";
-
-const ACK_EXTRA: Partial<Record<EnquiryCategory, string>> = {
-  coaching:
-    "If you have a preferred academy or any other details you'd like us to consider, you can share them here too.",
-  tournaments:
-    "If you have any recent tournament results or other details you'd like us to consider, you can share them here too.",
-  scholarships:
-    "If you have achievements, certificates or rankings you'd like us to consider, you can share them here too.",
-  admissions:
-    "If you have report cards, certificates or tournament results you'd like us to consider, you can share them here too.",
+export const acknowledgement = (reference: string, category?: EnquiryCategory): string => {
+  const words = copy();
+  return words.acknowledgement(
+    reference,
+    (category && words.ackExtra[category]) || words.ackExtraDefault
+  );
 };
-const ACK_EXTRA_DEFAULT =
-  "If there is anything else you'd like us to consider, you can share it here too.";
-
-export const acknowledgement = (reference: string, category?: EnquiryCategory): string =>
-  `Thank you for sharing this with PowerMySport! We've captured your request (${reference}). Our team will review the details and get back to you within 24 hours.\n\n${(category && ACK_EXTRA[category]) || ACK_EXTRA_DEFAULT}`;
 
 // ─── The details a request can hold ───────────────────────────────────────────
 // One table, read by the question picker, the saving, the summary and the typed-answer fallbacks,
@@ -360,7 +314,8 @@ const CHOICE_DETAILS: Partial<Record<Field, ChoiceDetail>> = {
   },
 };
 
-const asButtons = (taps: Tap[]): ReplyButton[] => taps.map(({ id, title }) => ({ id, title }));
+const asButtons = (taps: Tap[]): ReplyButton[] =>
+  taps.map(({ id, title }) => ({ id, title: copy().taps[id] ?? title }));
 export const FORMAT_BUTTONS: ReplyButton[] = asButtons(CHOICE_DETAILS.format!.taps);
 
 /** What a question offers to tap, if anything. */
@@ -369,7 +324,7 @@ function buttonsFor(field: Field): ReplyButton[] | undefined {
   if (choice) return asButtons(choice.taps);
   const text = TEXT_DETAILS[field];
   if (text?.taps) return asButtons(text.taps);
-  if (text?.skippable) return [{ id: skipId(field), title: "Skip" }];
+  if (text?.skippable) return [{ id: skipId(field), title: copy().skip }];
   return undefined;
 }
 
@@ -432,7 +387,12 @@ function apply(e: WhatsAppEnquiryDocument, x: Extracted, overwrite: Field[] | "a
   if (x.city && can("city")) e.city = x.city;
   if (x.playingContext && can("experience")) e.playingContext = x.playingContext;
   if (x.goal && can("goal")) e.objective = x.goal;
-  if (x.childName && !e.childName) e.childName = x.childName;
+  if (x.childName && (overwrite === "all" || !e.childName)) {
+    // A different child than the one on the account: answers must no longer be tied to that profile.
+    if (e.childName && x.childName.toLowerCase() !== e.childName.toLowerCase())
+      e.set("childId", undefined);
+    e.childName = x.childName;
+  }
   const read = x as Record<string, unknown>;
   for (const [field, detail] of Object.entries({ ...TEXT_DETAILS, ...CHOICE_DETAILS })) {
     const value = read[detail!.prop];
@@ -461,6 +421,8 @@ function fallback(hint: ExtractHint, said: string): Extracted {
       text.skippable && SKIP_WORDS.test(said.trim()) ? undefined : plain(said, text.max);
     return value ? ({ [text.prop]: value } as Extracted) : {};
   }
+  // Without the reader a sport is only taken from a short answer: a whole sentence is not a sport.
+  if (hint === "sport" && wordsOf(said).length > MAX_SPORT_WORDS) return {};
   const value = plain(said, hint === "sport" ? 40 : 240);
   if (!value) return {};
   if (hint === "sport") return { sport: value };
@@ -498,51 +460,68 @@ async function read(
   }
 }
 
+/** The most words a typed answer to "which sport" may have, when the reader could not be asked. */
+const MAX_SPORT_WORDS = 4;
+
 /** A summary line for a detail, or nothing when the request does not hold it. */
-const lineFor = (e: WhatsAppEnquiryDocument, field: Field): string | null => {
+const lineFor = (
+  e: WhatsAppEnquiryDocument,
+  field: Field,
+  words: IntakeCopy = copy()
+): string | null => {
   const choice = CHOICE_DETAILS[field];
   if (choice) {
     const value = store(e)[choice.prop];
-    return value ? `${choice.label}: ${choice.display[value] ?? value}` : null;
+    return value
+      ? `${words.labels[choice.prop] ?? choice.label}: ${words.display[value] ?? value}`
+      : null;
   }
   const text = TEXT_DETAILS[field];
   const value = text && store(e)[text.prop];
-  return text && value ? `${text.label}: ${value}` : null;
+  return text && value ? `${words.labels[text.prop] ?? text.label}: ${value}` : null;
 };
 
-/** The request in the parent's words and ours, the way the team reads it. */
-const summaryFor = (e: WhatsAppEnquiryDocument): string =>
+/** The request in the parent's words (or in English, for the team), one detail to a line. */
+const summaryFor = (e: WhatsAppEnquiryDocument, words: IntakeCopy = copy()): string =>
   [
     e.childName || e.childAge !== undefined
-      ? `Child: ${[e.childName, e.childAge !== undefined ? `${e.childAge} years old` : null]
+      ? `${words.summary.child}: ${[
+          e.childName,
+          e.childAge !== undefined ? words.summary.yearsOld(e.childAge) : null,
+        ]
           .filter(Boolean)
           .join(", ")}`
       : null,
-    e.sport ? `Sport: ${e.sport}` : null,
-    e.city ? `Location: ${[e.area, e.city].filter(Boolean).join(", ")}` : null,
-    lineFor(e, "grade"),
-    lineFor(e, "admission"),
-    lineFor(e, "state"),
-    lineFor(e, "timing"),
-    lineFor(e, "format"),
-    lineFor(e, "hours"),
-    lineFor(e, "budget"),
-    lineFor(e, "support"),
-    lineFor(e, "targets"),
-    e.playingContext ? `Playing context: ${e.playingContext}` : null,
-    e.objective ? `Your request: ${e.objective}` : null,
+    e.sport ? `${words.summary.sport}: ${e.sport}` : null,
+    e.city || e.area
+      ? `${words.summary.location}: ${[e.area, e.city].filter(Boolean).join(", ")}`
+      : null,
+    lineFor(e, "grade", words),
+    lineFor(e, "admission", words),
+    lineFor(e, "state", words),
+    lineFor(e, "timing", words),
+    lineFor(e, "format", words),
+    lineFor(e, "hours", words),
+    lineFor(e, "budget", words),
+    lineFor(e, "support", words),
+    lineFor(e, "targets", words),
+    e.playingContext ? `${words.summary.playingContext}: ${e.playingContext}` : null,
+    e.objective ? `${words.summary.request}: ${e.objective}` : null,
   ]
     .filter(Boolean)
     .join("\n");
 
-const confirmReply = (e: WhatsAppEnquiryDocument): IntakeReply => ({
-  reply: `Here's what we've captured:\n${summaryFor(e)}\n\nIs this summary correct?`,
-  buttons: CONFIRM_BUTTONS,
-});
+const confirmReply = (e: WhatsAppEnquiryDocument): IntakeReply => {
+  const words = copy();
+  return {
+    reply: `${words.summary.header}\n${summaryFor(e, words)}\n\n${words.summary.correct}`,
+    buttons: confirmButtons(),
+  };
+};
 
-/** One line for the team's list: what was asked and who it is for. */
+/** One line for the team's list: what was asked and who it is for. Always English. */
 const teamSummary = (e: WhatsAppEnquiryDocument, category: EnquiryCategory): string =>
-  `${CATEGORY_LABEL[category]}. ${summaryFor(e).replace(/\n/g, ". ").replace("Your request: ", "Wants: ")}`.slice(
+  `${CATEGORY_LABEL[category]}. ${summaryFor(e, INTAKE_COPY.en).replace(/\n/g, ". ").replace("Your request: ", "Wants: ")}`.slice(
     0,
     600
   );
@@ -572,7 +551,7 @@ async function moveOn(
   await e.save();
   if (!next) return confirmReply(e);
   const buttons = buttonsFor(next);
-  return { reply: questionFor(category, next), ...(buttons ? { buttons } : {}) };
+  return { reply: questionFor(category, next, e.city), ...(buttons ? { buttons } : {}) };
 }
 
 /**
@@ -626,7 +605,7 @@ async function attachLateInfo(
   );
   if (claimed) await queueLateInfoAlert(claimed, plain(said, 500) ?? said.slice(0, 500));
   return {
-    reply: `Thanks, I've added that to your request (${e.reference}). Our team will see it with the rest.`,
+    reply: copy().lateInfo(e.reference),
   };
 }
 
@@ -643,31 +622,32 @@ function fillFromProfile(
   e.childName = child.name;
   e.childId = child.id;
   const taken: string[] = [];
+  const words = copy();
   if (e.childAge === undefined && child.age !== undefined) {
     e.childAge = child.age;
-    taken.push(`${child.age} years old`);
+    taken.push(words.summary.yearsOld(child.age));
   }
   if (!e.sport && child.sport) {
     e.sport = child.sport;
     taken.push(child.sport);
   }
-  let area = "";
+  let takenCity: string | undefined;
   if (!e.city && city) {
     e.city = city;
-    area = ` Area: ${city}.`;
+    takenCity = city;
   }
-  if (!taken.length && !area) return "";
-  return `From ${child.name}'s profile:${taken.length ? ` ${taken.join(", ")}.` : ""}${area} I'll pass these on.`;
+  if (!taken.length && !takenCity) return "";
+  return words.profile(child.name, taken, takenCity);
 }
 
 /** The first question, behind a line on what it is about and, for an account, what it already knows. */
 function opening(category: EnquiryCategory, from: string, reply: IntakeReply): IntakeReply {
   // The summary has no intro: the parent has already been through the questions. A question
   // with buttons (group or one-to-one) is still a first question and gets its intro.
-  if (reply.reply.startsWith("Here's what we've captured")) {
+  if (reply.reply.startsWith(copy().summary.header)) {
     return from ? { ...reply, reply: `${from}\n\n${reply.reply}` } : reply;
   }
-  const intro = INTRO[category];
+  const intro = copy().intro[category];
   const body = intro ? `${intro}\n${reply.reply}` : reply.reply;
   return { ...reply, reply: from ? `${from}\n\n${body}` : body };
 }
@@ -708,7 +688,10 @@ async function begin(
   if (userId) {
     const account = await accountChildren(userId, now).catch(() => null);
     const kids = account?.children ?? [];
-    const child = namedIn(said, kids) ?? (kids.length === 1 ? kids[0] : undefined);
+    const child =
+      namedIn(said, kids) ??
+      (kids.length > 1 ? relativeChild(said, kids) : undefined) ??
+      (kids.length === 1 ? kids[0] : undefined);
     if (child) {
       from = fillFromProfile(e, child, account?.city);
     } else if (kids.length > 1) {
@@ -722,7 +705,7 @@ async function begin(
       e.lastMessageAt = now;
       await e.save();
       return {
-        reply: `${INTRO[category] ? `${INTRO[category]}\n` : ""}Which child is this for: ${kids.map((k) => k.name).join(", ")}?`,
+        reply: `${copy().intro[category] ? `${copy().intro[category]}\n` : ""}${copy().whichChild(kids.map((k) => k.name).join(", "))}`,
         buttons: childButtons(kids),
       };
     }
@@ -781,9 +764,57 @@ export async function startAdaptiveTopic(
   return begin(phoneHash, question, category, {}, userId, now);
 }
 
-const YES =
-  /^(yes|y|yeah|yep|correct|that'?s correct|right|sahi|haan|ha|ok|okay|confirm(ed)?)[.!]*$/i;
 const CHANGE = /^(change|change something|no|nope|wrong|not correct|incorrect|nahi|nahin)[.!]*$/i;
+
+/** "Change something", or a short message that says to change, such as "tap Change something". */
+const asksToChange = (said: string): boolean =>
+  CHANGE.test(said) || (wordsOf(said).length <= 4 && wordsOf(said).includes("change"));
+
+const wordsOf = (said: string): string[] => said.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/** Words that open an agreement, in English, Hinglish and Hindi script. */
+const AGREE_WORDS = new Set([
+  ...["yes", "y", "yeah", "yep", "yup", "ya", "correct", "right", "sahi", "theek", "thik"],
+  ...["ok", "okay", "confirm", "confirmed", "done", "haan", "han", "haa", "ha", "ji", "bilkul"],
+  ...["हाँ", "हां", "हा", "जी", "सही", "ठीक", "बिल्कुल", "ओके"],
+]);
+/** Words that say the summary is not right, when they come near the start of the message. */
+const DISAGREE_WORDS = new Set([
+  ...["no", "not", "nope", "nahi", "nahin", "nhi", "wrong", "galat", "incorrect", "change"],
+  ...["badlo", "badal", "नहीं", "नही", "गलत", "बदलो", "बदलें"],
+]);
+/** How far into a message a disagreeing word still counts: later ones are part of the story told. */
+const DISAGREE_WINDOW = 6;
+/** A message longer than this after a Yes carries something the team should also read. */
+const BARE_YES_WORDS = 5;
+
+/**
+ * A typed Yes: it opens with an agreeing word and does not say anything is wrong. "Yes, correct.
+ * But when will you reply?" is a Yes with a question after it, not a correction.
+ */
+export function isAffirmation(said: string): boolean {
+  const words = wordsOf(said);
+  return (
+    words.length > 0 &&
+    AGREE_WORDS.has(words[0]!) &&
+    !words.slice(0, DISAGREE_WINDOW).some((w) => DISAGREE_WORDS.has(w))
+  );
+}
+
+const YOUNGER =
+  /\b(chhot[iae]|chot[iae]|younger|youngest|smaller|small one|little one)\b|छोट[ीाे]/i;
+const OLDER = /\b(badi|bada|bade|elder|older|oldest|eldest|bigger)\b|बड़[ीाे]|बड[ीाे]/i;
+
+/** The youngest or the oldest child, when the parent points at one that way and the ages differ. */
+export function relativeChild(said: string, kids: AccountChild[]): AccountChild | undefined {
+  const aged = kids.filter((k) => k.age !== undefined).sort((a, b) => a.age! - b.age!);
+  const first = aged[0];
+  const last = aged[aged.length - 1];
+  if (!first || !last || first.age === last.age) return undefined;
+  if (YOUNGER.test(said) && !OLDER.test(said)) return first;
+  if (OLDER.test(said) && !YOUNGER.test(said)) return last;
+  return undefined;
+}
 
 const FOLLOW_UP_KIND = { coaching: "coach", tournaments: "tournaments" } as const;
 
@@ -845,6 +876,55 @@ async function finalize(
   return { reply: acknowledgement(result.reference, category), forwarded: true };
 }
 
+/** A parent saying the request is for a child other than the one on their account. */
+const ANOTHER_CHILD =
+  /\b(someone|somebody|some one|one) else\b|\banother (child|kid|boy|girl|person)\b|\b(friend|neighbou?r|cousin|nephew|niece|relative|colleague|sister|brother)(['’]?s)?\b.{0,20}\b(son|daughter|child|kid|boy|girl)\b|\bnot for (my (son|daughter|child)|him|her)\b|\bfor (a |my )?(friend|neighbou?r|cousin|nephew|niece)\b/i;
+
+/**
+ * Drops everything the request held about the first child (name, age, sport, city, and the link
+ * that would let an answer be written back to a profile), then reads the message afresh and
+ * carries on with the questions. A message that says nothing about the other child gets one open
+ * question for the lot, not a question per detail.
+ */
+async function switchToAnotherChild(
+  e: WhatsAppEnquiryDocument,
+  category: EnquiryCategory,
+  said: string,
+  startedAt: Date,
+  deps: AdaptiveDeps,
+  now: Date
+): Promise<IntakeReply> {
+  const previous = e.childName;
+  for (const field of [
+    "childName",
+    "childId",
+    "childAge",
+    "sport",
+    "city",
+    "playingContext",
+    "objective",
+  ] as const) {
+    e.set(field, undefined);
+  }
+  apply(e, await read(deps, said, "opening", e), "all");
+  const next = await moveOn(e, category, [], startedAt, now);
+  const lead = previous ? copy().notFor(previous) : copy().forSomeoneElse;
+  const told = Boolean(e.childName || e.sport || e.childAge !== undefined);
+  // The next field the intake waits for stays saved, so the parent's answer fills every detail
+  // it holds, not only that one.
+  if (!told) return { reply: `${lead}\n${copy().whoIsItFor}` };
+  return { ...next, reply: `${lead}\n${next.reply}` };
+}
+
+/** A correction that changed the sport: the same sport named in the words kept is changed too. */
+function renameSport(e: WhatsAppEnquiryDocument, oldSport: string | undefined): void {
+  if (!oldSport || !e.sport || oldSport.toLowerCase() === e.sport.toLowerCase()) return;
+  const old = new RegExp(oldSport.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  const now = e.sport.toLowerCase();
+  if (e.objective) e.objective = e.objective.replace(old, now);
+  if (e.playingContext) e.playingContext = e.playingContext.replace(old, now);
+}
+
 /**
  * Takes the parent's message as the answer to what the intake is waiting for and returns what to
  * say next. `replyId` is set when they tapped a button instead of typing.
@@ -861,6 +941,17 @@ export async function answerAdaptive(
   const answer = said.trim();
   const keep = { category: state.category, asked: state.asked };
 
+  // The profile was filled in for the account's own child; a parent who says the request is for
+  // someone else gets a clean start, not the profile child's sport and age on another child.
+  // The same when there is no profile but the request already holds a first child. At the summary
+  // a correction does the job (it keeps what was said about the rest).
+  const holdsChild = Boolean(e.childId || e.childName || e.childAge !== undefined || e.sport);
+  const asksQuestion =
+    state.asking !== "child" && state.asking !== "confirm" && state.asking !== "fix";
+  if (asksQuestion && holdsChild && ANOTHER_CHILD.test(answer)) {
+    return switchToAnotherChild(e, state.category, answer, intake.startedAt, deps, now);
+  }
+
   if (state.asking === "child") {
     // Which child: a tap, or a name typed. Not recognising it is not worth another question; the
     // questions just carry on without the profile.
@@ -874,15 +965,30 @@ export async function answerAdaptive(
       : null;
     const kids = (account?.children ?? []).filter((k) => options.includes(k.id));
     const tapped = replyId?.startsWith(CHILD_ID) ? replyId.slice(CHILD_ID.length) : null;
-    const child = (tapped ? kids.find((k) => k.id === tapped) : undefined) ?? namedIn(answer, kids);
+    const child =
+      (tapped ? kids.find((k) => k.id === tapped) : undefined) ??
+      namedIn(answer, kids) ??
+      relativeChild(answer, kids);
     const from = child ? fillFromProfile(e, child, account?.city) : "";
     const next = await moveOn(e, state.category, state.asked, intake.startedAt, now);
     return opening(state.category, from, next);
   }
 
   if (state.asking === "confirm") {
-    if (replyId === ADAPTIVE_YES_ID || YES.test(answer)) return finalize(e, deps, now);
-    if (replyId === ADAPTIVE_CHANGE_ID || CHANGE.test(answer)) {
+    if (replyId === ADAPTIVE_YES_ID || isAffirmation(answer)) {
+      const done = await finalize(e, deps, now);
+      // "Yes, correct. But when will you reply?": the confirmation counts, and what follows it
+      // reaches the team the way any later detail does.
+      if (!replyId && done.forwarded && wordsOf(answer).length > BARE_YES_WORDS) {
+        await queueLateInfoAlert(e, plain(answer, 500) ?? answer.slice(0, 500)).catch((err) =>
+          log.warn(
+            `could not alert the team to the words after a Yes: ${String(err).slice(0, 120)}`
+          )
+        );
+      }
+      return done;
+    }
+    if (replyId === ADAPTIVE_CHANGE_ID || asksToChange(answer)) {
       e.intake = {
         step: "needs",
         startedAt: intake.startedAt,
@@ -891,13 +997,16 @@ export async function answerAdaptive(
       };
       e.lastMessageAt = now;
       await e.save();
-      return { reply: FIX_QUESTION };
+      return { reply: copy().fix };
     }
     // Typed in place of tapping: treat it as the correction it almost certainly is.
   }
 
   if (state.asking === "confirm" || state.asking === "fix") {
+    const before = summaryFor(e);
+    const oldSport = e.sport;
     apply(e, await read(deps, answer, "fix", e), "all");
+    renameSport(e, oldSport);
     e.intake = {
       step: "needs",
       startedAt: intake.startedAt,
@@ -906,6 +1015,9 @@ export async function answerAdaptive(
     };
     e.lastMessageAt = now;
     await e.save();
+    // The same summary again would read as being ignored; say so and offer the two ways out.
+    if (summaryFor(e) === before)
+      return { reply: copy().nothingChanged, buttons: confirmButtons() };
     return confirmReply(e);
   }
 
@@ -939,7 +1051,7 @@ export async function acknowledgeAgain(
   // An answered request was not promised to the team, so it must not be told it was.
   if (e.answeredBy === "assistant") {
     return {
-      reply: "That's done already. Ask me anything else, or tap Talk to our team any time.",
+      reply: copy().alreadyDone,
     };
   }
   return { reply: acknowledgement(e.reference, e.category) };

@@ -616,6 +616,224 @@ describe("a parent with an account is not asked what the profile knows", () => {
     assert.match(out.reply, /From Ansh's profile/);
     assert.doesNotMatch(out.reply, /Which child/);
   });
+
+  it("understands the younger or the older child when no name is typed", async () => {
+    for (const [said, name] of [
+      ["chhoti wali", "Ansh"],
+      ["the younger one", "Ansh"],
+      ["bada wala", "Jatin"],
+      ["the older one", "Jatin"],
+    ] as const) {
+      await Promise.all([
+        WhatsAppEnquiry.deleteMany({}),
+        User.collection.deleteMany({}),
+        Player.collection.deleteMany({}),
+      ]);
+      await seedFamily([
+        { name: "Jatin Sharma", dob: years(14), chosenSport: "Tennis" },
+        { name: "Ansh Sharma", dob: years(9), chosenSport: "Badminton" },
+      ]);
+      await answerWhatsAppMessage(
+        msg("Start or improve a sport", "menu_start"),
+        noModel,
+        {},
+        { extract: noRead }
+      );
+      const next = await answerWhatsAppMessage(msg(said), noModel, {}, { extract: noRead });
+      assert.match(next.reply, new RegExp(`From ${name}'s profile`), `"${said}" means ${name}`);
+    }
+  });
+
+  it("drops the profile child when the parent says the request is for someone else", async () => {
+    await seedFamily([{ name: "Vikrant Sharma", dob: years(15), chosenSport: "Tennis" }]);
+    await answerWhatsAppMessage(
+      msg("Start or improve a sport", "menu_start"),
+      noModel,
+      {},
+      { extract: noRead }
+    );
+    const { extract } = reader([{}, { childName: "Naval", sport: "shooting" }]);
+    const out = await answerWhatsAppMessage(
+      msg("I am looking for someone else"),
+      noModel,
+      {},
+      { extract }
+    );
+    assert.match(out.reply, /not for Vikrant/);
+    const e = await enquiry();
+    assert.notEqual(e.childName, "Vikrant");
+    assert.equal(e.childId, undefined, "answers must not be written back to Vikrant's profile");
+    assert.equal(e.childAge, undefined);
+    assert.notEqual(e.sport, "Tennis");
+
+    const next = await answerWhatsAppMessage(
+      msg("Naval is my friend's son. I want to look for shooting classes for him."),
+      noModel,
+      {},
+      { extract }
+    );
+    const after = await enquiry();
+    assert.equal(after.childName, "Naval");
+    assert.equal(after.sport, "Shooting");
+    assert.doesNotMatch(next.reply, /Vikrant|Tennis/);
+  });
+});
+
+describe("what a parent types around the summary and corrections", () => {
+  const full = { ...OPENING_READING, city: "Pune", playingContext: "Plays club tournaments" };
+  const talk = (readings: Extracted[]) => {
+    const { extract } = reader(readings);
+    return (text: string, replyId?: string) =>
+      answerWhatsAppMessage(msg(text, replyId), noModel, {}, { extract });
+  };
+
+  it("takes 'Yes, correct' with more words after it as a Yes, and keeps the extra words for the team", async () => {
+    const say = talk([full]);
+    await say(OPENER);
+    const done = await say("Yes, correct. But when will your team reply to me?");
+    assert.match(done.reply, /within 24 hours/);
+    assert.ok((await enquiry()).confirmedAt, "it was sent to the team");
+  });
+
+  it("does not store a whole sentence as the sport when the reader is down", async () => {
+    let calls = 0;
+    const extract = async () => {
+      calls += 1;
+      if (calls === 1) return { category: "tournaments" };
+      throw new Error("the reader is over quota");
+    };
+    const say = (text: string) => answerWhatsAppMessage(msg(text), noModel, {}, { extract });
+    assert.match((await say("I want my child to play tournaments")).reply, /Which sport/);
+    await say("Naval, he is my friend's son. He is 14 and I want shooting classes for him.");
+    assert.equal((await enquiry()).sport, undefined, "a sentence is not a sport");
+  });
+
+  it("takes 'tap Change something' typed out as a request to change", async () => {
+    const say = talk([full]);
+    await say(OPENER);
+    const out = await say("Tap Change something");
+    assert.match(out.reply, /What should I change/);
+  });
+
+  it("keeps a Yes a Yes when a later part of a long message says nahi", async () => {
+    const say = talk([full]);
+    await say(OPENER);
+    const done = await say(
+      "Yes, correct. Ab jaldi refund karo, paise kat gaye aur registration bhi nahi hua"
+    );
+    assert.match(done.reply, /within 24 hours/);
+  });
+
+  it("takes a Yes typed in Hindi, in either script, as a Yes", async () => {
+    for (const yes of ["हाँ, सब सही है।", "haan sahi hai"]) {
+      await WhatsAppEnquiry.deleteMany({});
+      const say = talk([full]);
+      await say(OPENER);
+      const done = await say(yes);
+      assert.match(done.reply, /within 24 hours/, `"${yes}" should confirm`);
+    }
+  });
+
+  it("does not take a typed correction that says no or wrong as a Yes", async () => {
+    const say = talk([full, { city: "Mumbai" }]);
+    await say(OPENER);
+    const again = await say("Yes but the city is wrong, it is Mumbai");
+    assert.match(again.reply, /Location: Mumbai/);
+    assert.equal((await enquiry()).confirmedAt, undefined);
+  });
+
+  it("does not send the same summary again when a message changes nothing", async () => {
+    const say = talk([full, {}]);
+    await say(OPENER);
+    const out = await say("sab galat hai, dobara shuru karo");
+    assert.match(out.reply, /could not find anything to change/);
+    assert.doesNotMatch(out.reply, /Here's what we've captured/);
+    assert.deepEqual(
+      out.buttons.map((b: { id: string }) => b.id),
+      ["intake_yes", "intake_change"]
+    );
+  });
+
+  it("lets a correction change the child's name and the sport named in the request", async () => {
+    const say = talk([
+      {
+        ...full,
+        childName: "Rohan",
+        sport: "tennis",
+        goal: "Find a tennis coach",
+      },
+      { childName: "Kabir", age: 8, sport: "swimming" },
+    ]);
+    await say(OPENER);
+    await say("Change something", "intake_change");
+    const fixed = await say("It is for my nephew Kabir, 8, swimming");
+    assert.match(fixed.reply, /Child: Kabir, 8 years old/);
+    assert.match(fixed.reply, /Sport: Swimming/);
+    assert.match(fixed.reply, /Your request: Find a swimming coach/);
+    assert.doesNotMatch(fixed.reply, /Rohan|tennis/i);
+  });
+
+  it("shows the area on the summary when the parent gave one but no city", async () => {
+    const say = talk([
+      {
+        category: "coaching",
+        age: 10,
+        sport: "football",
+        area: "Baner",
+        timing: "weekend mornings",
+        sessionFormat: "group",
+        budget: "4000 a month",
+        playingContext: "Just starting",
+        goal: "Find a coach",
+      },
+      { area: "Baner" },
+    ]);
+    const first = await say("Football coaching for my 10 year old, we stay in Baner");
+    assert.match(first.reply, /Which city/);
+    const summary = await say("Baner");
+    assert.match(summary.reply, /Here's what we've captured/);
+    assert.match(summary.reply, /Location: Baner/);
+  });
+
+  it("gives examples of areas from the parent's own city, and none when it does not know one", async () => {
+    for (const [city, example] of [
+      ["Pune", /Kothrud/],
+      ["Rohtak", null],
+    ] as const) {
+      await WhatsAppEnquiry.deleteMany({});
+      const say = talk([{ category: "coaching", age: 10, sport: "cricket", city }]);
+      const out = await say(`Cricket coaching for my 10 year old in ${city}`);
+      assert.match(out.reply, /area or locality/);
+      if (example) assert.match(out.reply, example);
+      else assert.doesNotMatch(out.reply, /Sector 22|Baner/);
+    }
+  });
+
+  it("starts over when the parent says halfway that it is for someone else, with no profile", async () => {
+    const say = talk([
+      { category: "coaching", childName: "Rohan", age: 10, sport: "tennis", city: "Delhi" },
+      { childName: "Kabir", age: 8, sport: "swimming", city: "Delhi" },
+    ]);
+    await say("My son Rohan is 10 and plays tennis. Need a coach in Delhi.");
+    const out = await say("Sorry, this is actually for my nephew Kabir, he is 8 and does swimming");
+    assert.match(out.reply, /not for Rohan/);
+    const e = await enquiry();
+    assert.equal(e.childName, "Kabir");
+    assert.equal(e.sport, "Swimming");
+    assert.equal(e.childAge, 8);
+    assert.doesNotMatch(out.reply, /Rohan, 10|Tennis/);
+  });
+
+  it("asks who it is for, in one question, when 'someone else' brings no details", async () => {
+    const say = talk([
+      { category: "coaching", childName: "Rohan", age: 10, sport: "tennis", city: "Delhi" },
+      {},
+    ]);
+    await say("My son Rohan is 10 and plays tennis. Need a coach in Delhi.");
+    const out = await say("It is for someone else");
+    assert.match(out.reply, /name, age/i);
+    assert.doesNotMatch(out.reply, /Which sport does your child play/);
+  });
 });
 
 describe("the welcome menu", () => {

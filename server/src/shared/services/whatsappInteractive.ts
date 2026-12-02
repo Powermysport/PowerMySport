@@ -9,6 +9,17 @@
  */
 
 import { isGenericWhatsAppOpener } from "@powermysport/shared-types";
+import { currentLanguage, pick } from "./whatsappLanguage";
+import {
+  FOLLOW_UP_WHAT_WORDS,
+  LINK_LABEL_DEFAULT,
+  LINK_LABEL_WORDS,
+  NEXT_STEP_ROW_WORDS,
+  TEXT,
+  WELCOME_ROW_WORDS,
+  rowsIn,
+  t,
+} from "./whatsappCopy";
 
 export interface ListRow {
   id: string;
@@ -21,58 +32,42 @@ export interface ReplyButton {
   title: string;
 }
 
-export const WELCOME_BODY =
-  "Hi! Welcome to PowerMySport 👋\nWe help parents understand and guide their child's sporting journey.\n\nWhat would you like help with today? You can pick below or just type your question.";
-export const WELCOME_BUTTON = "Choose a topic";
+export const WELCOME_BODY = TEXT.welcomeBody.en;
+export const WELCOME_BUTTON = TEXT.welcomeButton.en;
 
 /** The prompt for a menu that follows a short reply from the assistant, not the full welcome. */
-export const TOPIC_MENU_BODY =
-  "What would you like help with? Pick a topic below, or just type your question.";
+export const TOPIC_MENU_BODY = TEXT.topicMenuBody.en;
 
-export const WELCOME_ROWS: ListRow[] = [
-  { id: "menu_sport", title: "Choosing the right sport" },
-  {
-    id: "menu_start",
-    title: "Start or improve a sport",
-  },
-  { id: "menu_tournaments", title: "Tournaments & rankings" },
-  {
-    id: "menu_pathway",
-    title: "Sports career pathways",
-  },
-  { id: "menu_scholarships", title: "Scholarships & sponsors" },
-  { id: "menu_admissions", title: "School & college entry" },
-  { id: "menu_fitness", title: "Fitness & sports support" },
-  { id: "menu_other", title: "Something else" },
-];
+export const WELCOME_ROWS: ListRow[] = rowsIn(WELCOME_ROW_WORDS, "en");
 
-export const NEXT_STEPS_BODY = "Would you like help taking the next step?";
-export const NEXT_STEPS_BUTTON = "Next steps";
+/** The same text in the language of the answer being written (English when none was chosen). */
+export const welcomeBody = (): string => t("welcomeBody");
+export const welcomeButton = (): string => t("welcomeButton");
+export const topicMenuBody = (): string => t("topicMenuBody");
+export const welcomeRows = (): ListRow[] => rowsIn(WELCOME_ROW_WORDS, currentLanguage());
 
-export const NEXT_STEP_ROWS: ListRow[] = [
-  {
-    id: "next_coach",
-    title: "Find a coach or academy",
-  },
-  {
-    id: "next_tournaments",
-    title: "Explore tournaments",
-  },
-  { id: "next_expert", title: "Speak to a sports expert" },
-  { id: "next_question", title: "Ask another question" },
-  { id: "next_done", title: "I'm good for now" },
-];
+export const NEXT_STEPS_BODY = TEXT.nextStepsBody.en;
+export const NEXT_STEPS_BUTTON = TEXT.nextStepsButton.en;
+export const NEXT_STEP_ROWS: ListRow[] = rowsIn(NEXT_STEP_ROW_WORDS, "en");
+export const nextStepsBody = (): string => t("nextStepsBody");
+export const nextStepsButton = (): string => t("nextStepsButton");
+export const nextStepRows = (): ListRow[] => rowsIn(NEXT_STEP_ROW_WORDS, currentLanguage());
 
-export const FEEDBACK_BODY = "Glad I could help. Was this useful?";
+export const FEEDBACK_BODY = TEXT.feedbackBody.en;
 export const FEEDBACK_BUTTONS: ReplyButton[] = [
-  { id: "fb_helpful", title: "Yes, helpful" },
-  { id: "fb_not_helpful", title: "Not really" },
+  { id: "fb_helpful", title: TEXT.feedbackYes.en },
+  { id: "fb_not_helpful", title: TEXT.feedbackNo.en },
+];
+export const feedbackBody = (): string => t("feedbackBody");
+export const feedbackButtons = (): ReplyButton[] => [
+  { id: "fb_helpful", title: t("feedbackYes") },
+  { id: "fb_not_helpful", title: t("feedbackNo") },
 ];
 
-export const FEEDBACK_THANKS_HELPFUL =
-  "Thank you! Message me any time you have another question about your child's sport.";
-export const FEEDBACK_THANKS_NOT_HELPFUL =
-  "Sorry that didn't help. I've noted it so we can improve. You can ask me again in your own words, or tap below and someone from our team will get back to you here.";
+export const FEEDBACK_THANKS_HELPFUL = TEXT.feedbackThanksHelpful.en;
+export const FEEDBACK_THANKS_NOT_HELPFUL = TEXT.feedbackThanksNotHelpful.en;
+export const feedbackThanksHelpful = (): string => t("feedbackThanksHelpful");
+export const feedbackThanksNotHelpful = (): string => t("feedbackThanksNotHelpful");
 
 /**
  * The way to a person, offered wherever the assistant cannot help: after "Not really", at the
@@ -80,11 +75,12 @@ export const FEEDBACK_THANKS_NOT_HELPFUL =
  * works even when the model is down or the day's messages are used up.
  */
 export const ASK_TEAM_ID = "ask_team";
-export const ASK_TEAM_BUTTON: ReplyButton = { id: ASK_TEAM_ID, title: "Talk to our team" };
+export const ASK_TEAM_BUTTON: ReplyButton = { id: ASK_TEAM_ID, title: TEXT.askTeamButton.en };
+export const askTeamButton = (): ReplyButton => ({ id: ASK_TEAM_ID, title: t("askTeamButton") });
 
 /** Under an answer to a request the parent confirmed, for whatever the answer did not cover. */
-export const TEAM_OFFER_BODY =
-  "Is there anything this did not cover? Our team can follow up with you here.";
+export const TEAM_OFFER_BODY = TEXT.teamOfferBody.en;
+export const teamOfferBody = (): string => t("teamOfferBody");
 
 /**
  * What a tap means. Most taps are a question for the assistant, sent in a sentence it can act on
@@ -161,60 +157,29 @@ export function wantsMenu(text: string): boolean {
 
 // ─── Asking the team to get back to the parent ───────────────────────────────
 
-const FOLLOW_UP_WHAT = {
-  coach: "that you are looking for a coach or academy",
-  expert: "that you would like to speak to a sports expert",
-  team: "that you would like to talk to someone from our team",
-  tournaments: "that you want help with tournaments",
-  other: "your request",
-} as const;
-
 /**
  * What the parent is told once the team has been asked to follow up. The reference is theirs to
  * quote. Nothing here promises a time, because nobody has agreed one.
  */
 export function followUpReply(
-  kind: keyof typeof FOLLOW_UP_WHAT,
+  kind: keyof typeof FOLLOW_UP_WHAT_WORDS,
   reference: string,
   alreadyRequested = false,
-  /** What was asked for, in the parent's terms ("that you are looking for an academy"). */
+  /** What was asked for, in English ("that you are looking for an academy"). Used only in English. */
   what?: string
 ): string {
+  const asked = currentLanguage() === "en" && what ? what : pick(FOLLOW_UP_WHAT_WORDS[kind]);
   const lines = alreadyRequested
-    ? [
-        "This is already with our team. They will get back to you here on WhatsApp with the next steps.",
-        `Your reference: ${reference}`,
-      ]
-    : [
-        `Thank you! We have noted ${what ?? FOLLOW_UP_WHAT[kind]}.`,
-        "Our team will review your request and get back to you here on WhatsApp with the next steps.",
-        `Your reference: ${reference}`,
-      ];
+    ? [t("alreadyWithTeam"), `${t("yourReference")} ${reference}`]
+    : [`${t("noted")} ${asked}.`, t("teamWillReply"), `${t("yourReference")} ${reference}`];
   // Experts can be booked on the site straight away, so that way stays open while the team follows up.
   if (kind === "expert") {
-    lines.push(
-      "",
-      "If you would rather not wait, you can see their open times and book here:",
-      "https://powermysport.com/experts"
-    );
+    lines.push("", t("expertLinkIntro"), "https://powermysport.com/experts");
   }
   return lines.join("\n");
 }
 
 // ─── Link button ─────────────────────────────────────────────────────────────
-
-const LINK_LABELS: Array<[RegExp, string]> = [
-  [/\/experts\/[^/\s]+/, "View expert profile"],
-  [/\/experts\b/, "Browse experts"],
-  [/\/guidance\b/, "Open guidance tool"],
-  [/\/planner\b/, "Open the planner"],
-  [/\/tournaments\b/, "See tournaments"],
-  [/\/roadmap\b/, "View the roadmap"],
-  [/\/assessment\b/, "Take the assessment"],
-  [/\/start\b/, "Continue on website"],
-  [/\/contact\b/, "Contact the team"],
-  [/\/ask\b/, "Ask on the website"],
-];
 
 const SITE_URL = /https:\/\/(?:www\.)?powermysport\.com[^\s)]*/gi;
 const MAX_LINK_BODY = 1000;
@@ -240,6 +205,8 @@ export function splitLinkButton(
     .trim();
   if (!body || body.length > MAX_LINK_BODY) return null;
 
-  const label = LINK_LABELS.find(([pattern]) => pattern.test(url))?.[1] ?? "Open on PowerMySport";
+  const label = pick(
+    LINK_LABEL_WORDS.find(([pattern]) => pattern.test(url))?.[1] ?? LINK_LABEL_DEFAULT
+  );
   return { body, url, label };
 }
