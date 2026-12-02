@@ -101,20 +101,11 @@ describe("the list when there are only a few entries", () => {
     expect(screen.getByText("1 scholarship listed so far")).toBeTruthy();
   });
 
-  it("filters by type in the Filters modal, and only when there is more than one type", () => {
+  it("has no type filter: the list is short enough to read whole", () => {
     browser(few);
-    openFilters();
 
-    type("Type", "government");
-    expect(screen.queryByRole("heading", { name: "Alpha" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Bravo" })).toBeTruthy();
-
-    type("Type", "");
-    expect(screen.getByRole("heading", { name: "Alpha" })).toBeTruthy();
-
-    cleanup();
-    browser([few[0]!]);
     expect(screen.queryByLabelText("Type")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: /by type/ })).toBeNull();
   });
 
   it("offers a person on WhatsApp for what is not listed", () => {
@@ -142,6 +133,72 @@ describe("the list when there are many entries", () => {
     expect(
       screen.getByRole("heading", { name: "Companies and foundations", level: 2 })
     ).toBeTruthy();
+  });
+
+  it("has an index beside the list that jumps to each category, with counts", () => {
+    const mixed = Array.from({ length: 10 }, (_, i) =>
+      entry({
+        slug: `m${i}`,
+        title: `Entry ${i}`,
+        category: i < 7 ? "government" : "university",
+      })
+    );
+    browser(mixed);
+
+    const index = within(screen.getByRole("navigation", { name: "scholarships by type" }));
+    const uni = index.getByRole("link", { name: /Universities/ });
+    expect(uni.getAttribute("href")).toBe("#category-university");
+    expect(uni.textContent).toContain("3");
+    expect(index.getByRole("link", { name: /Government/ }).textContent).toContain("7");
+
+    // It only navigates: every category and every row is still on the page.
+    expect(document.getElementById("category-university")).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(10);
+  });
+
+  it("keeps the index in view on a phone instead of scrolling it sideways", () => {
+    const mixed = Array.from({ length: 10 }, (_, i) =>
+      entry({ slug: `p${i}`, title: `Entry ${i}`, category: i < 5 ? "government" : "university" })
+    );
+    browser(mixed);
+
+    const nav = screen.getByRole("navigation", { name: "scholarships by type" });
+    expect(nav.className).not.toContain("overflow-x-auto");
+    expect(nav.querySelector("ul")!.className).toContain("flex-wrap");
+  });
+
+  it("formats a category count with a thousands separator", () => {
+    const thousand = Array.from({ length: 1250 }, (_, i) =>
+      entry({ slug: `t${i}`, title: `Entry ${i}`, category: "university" })
+    );
+    browser(thousand);
+
+    const index = within(screen.getByRole("navigation", { name: "scholarships by type" }));
+    expect(index.getByRole("link", { name: /Universities/ }).textContent).toContain("1,250");
+  });
+
+  it("names a few sports on a row and counts the rest", () => {
+    const sports = ["tennis", "chess", "cricket", "hockey", "golf", "squash"];
+    browser([entry({ slug: "many-sports", title: "Many sports", allSports: false, sports })]);
+
+    expect(screen.getByText(/\+2 more/)).toBeTruthy();
+    expect(screen.queryByText(/squash/i)).toBeNull();
+  });
+
+  it("drops a category from the index once a search leaves it empty", () => {
+    const mixed = Array.from({ length: 10 }, (_, i) =>
+      entry({
+        slug: `m${i}`,
+        title: i < 7 ? `Gov ${i}` : `Uni ${i}`,
+        category: i < 7 ? "government" : "university",
+      })
+    );
+    browser(mixed);
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Uni" } });
+    const index = within(screen.getByRole("navigation", { name: "scholarships by type" }));
+    expect(index.queryByRole("link", { name: /Government/ })).toBeNull();
+    expect(index.getByRole("link", { name: /Universities/ })).toBeTruthy();
   });
 
   it("does not repeat the category on every card, and has no 'more to come' note or ask panel", () => {

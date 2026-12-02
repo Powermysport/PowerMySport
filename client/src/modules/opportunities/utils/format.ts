@@ -81,9 +81,15 @@ export function costLine(cost: Opportunity["cost"]): string | null {
 }
 
 /** "All sports", or the named sports. */
-export function sportsLabel(opportunity: Pick<Opportunity, "allSports" | "sports">): string {
+export function sportsLabel(
+  opportunity: Pick<Opportunity, "allSports" | "sports">,
+  /** Names to spell out before "+N more"; leave out to name them all. */
+  max?: number
+): string {
   if (opportunity.allSports) return "All sports";
-  return opportunity.sports.map((slug) => SPORT_LABEL[slug] ?? slug).join(", ");
+  const names = opportunity.sports.map((slug) => SPORT_LABEL[slug] ?? slug);
+  if (max === undefined || names.length <= max) return names.join(", ");
+  return `${names.slice(0, max).join(", ")} +${names.length - max} more`;
 }
 
 export function whereLabel(geography: Opportunity["geography"]): string | null {

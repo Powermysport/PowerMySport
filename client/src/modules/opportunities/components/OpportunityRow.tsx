@@ -20,6 +20,9 @@ const VERDICT_STYLE: Record<Verdict, { tone: string; Icon: typeof CircleCheck }>
   no: { tone: "text-ink-muted", Icon: CircleX },
 };
 
+/** An entry can name up to 20 sports; the row shows a few and counts the rest. */
+const MAX_SPORTS_SHOWN = 4;
+
 /** The column grid shared by the heading row and every entry. */
 export const ROW_GRID =
   "md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1fr)] md:gap-x-6";
@@ -85,11 +88,13 @@ export function OpportunityRow({
     >
       <Cell caption="Name">
         {categoryLabel && <p className="text-ink-muted mb-1 text-sm">{categoryLabel}</p>}
-        <h3 className="text-ink text-lg font-medium leading-snug group-hover:underline group-hover:underline-offset-4">
+        <h3 className="text-ink text-lg font-medium leading-snug [overflow-wrap:anywhere] group-hover:underline group-hover:underline-offset-4">
           {opportunity.title}
         </h3>
         {opportunity.owner?.name && (
-          <p className="text-ink-muted mt-1 text-sm">{opportunity.owner.name}</p>
+          <p className="text-ink-muted mt-1 text-sm [overflow-wrap:anywhere]">
+            {opportunity.owner.name}
+          </p>
         )}
         {verdict && verdictStyle && (
           <p
@@ -125,7 +130,7 @@ export function OpportunityRow({
           </ul>
         )}
         <p className="text-ink-muted mt-2 text-sm">
-          {[sportsLabel(opportunity), where].filter(Boolean).join(" · ")}
+          {[sportsLabel(opportunity, MAX_SPORTS_SHOWN), where].filter(Boolean).join(" · ")}
         </p>
       </Cell>
 

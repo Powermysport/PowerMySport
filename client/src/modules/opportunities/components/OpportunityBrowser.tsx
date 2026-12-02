@@ -12,6 +12,7 @@ import type { Opportunity, OpportunityTrack } from "../services/opportunities";
 import { formatDay } from "../utils/format";
 import { VERDICT_ORDER, checkOpportunity, hasProfile, type Verdict } from "../utils/match";
 import { matchesQuery } from "../utils/search";
+import { CategoryIndex } from "./CategoryIndex";
 import { OpportunityRow, OpportunityTableHead } from "./OpportunityRow";
 import { AgeField, GenderField, SportField, StateField } from "./ProfileFields";
 
@@ -59,7 +60,6 @@ export function OpportunityBrowser({
   const { profile, hydrated, setField, clear } = useOpportunityProfile();
   const known = hasProfile(profile);
   const [hideMismatches, setHideMismatches] = useState(false);
-  const [category, setCategory] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const closeFilters = useCallback(() => setFiltersOpen(false), []);
@@ -78,7 +78,6 @@ export function OpportunityBrowser({
   const activeSport = hydrated ? rememberedSport : (selectedSport ?? null);
 
   const changeSport = (next: string | null) => {
-    setCategory(null);
     // The server list was cut to the URL's sport; widen it again so the
     // browser can filter to the new one.
     if (selectedSport && next !== selectedSport) {
@@ -88,7 +87,6 @@ export function OpportunityBrowser({
 
   const clearAll = () => {
     clear();
-    setCategory(null);
     setQuery("");
     setHideMismatches(false);
     if (selectedSport) router.replace(config.path, { scroll: false });
@@ -112,17 +110,14 @@ export function OpportunityBrowser({
   const presentCategories = categories.filter((name) =>
     sportItems.some((item) => item.category === name)
   );
-  const showTypes = flat && presentCategories.length > 1;
 
-  // What the sport and type filters leave, before "hide the ones that do not match".
+  // What the sport filter and the search leave, before "hide the ones that do not match".
   const pool = useMemo(
     () =>
-      sportItems.filter(
-        (item) =>
-          (!category || item.category === category) &&
-          matchesQuery(item, query, config.categories[item.category]?.label)
+      sportItems.filter((item) =>
+        matchesQuery(item, query, config.categories[item.category]?.label)
       ),
-    [sportItems, category, query, config]
+    [sportItems, query, config]
   );
 
   const counts = useMemo(() => {
@@ -163,12 +158,18 @@ export function OpportunityBrowser({
         : "options";
   const plural = track === "scholarship" ? "scholarships" : "admissions";
   const narrowed = shown.length !== items.length;
-  const anythingSet = known || category !== null || hideMismatches || query.trim() !== "";
+  const anythingSet = known || hideMismatches || query.trim() !== "";
   // What the Filters button counts: the choices inside the modal.
-  const filterCount = [activeSport, category, profile.age, profile.gender, profile.state].filter(
+  const filterCount = [activeSport, profile.age, profile.gender, profile.state].filter(
     (value) => value !== null && value !== undefined && value !== ""
   ).length;
   const askLabel = activeSport ? (SPORT_LABEL[activeSport] ?? activeSport) : undefined;
+
+  const groups = categories.flatMap((name) => {
+    const meta = config.categories[name];
+    const entries = shown.filter((item) => item.category === name);
+    return meta && entries.length > 0 ? [{ name, meta, entries }] : [];
+  });
 
   const card = (item: Opportunity, withCategory: boolean) => (
     <li key={item.slug}>
@@ -282,7 +283,6 @@ export function OpportunityBrowser({
                     type="button"
                     onClick={() => {
                       clear();
-                      setCategory(null);
                       if (selectedSport) router.replace(config.path, { scroll: false });
                     }}
                     className="text-ink text-sm font-medium underline underline-offset-4"
@@ -305,30 +305,6 @@ export function OpportunityBrowser({
                 placeholder="All sports"
                 onChange={changeSport}
               />
-
-              {showTypes && (
-                <div>
-                  <label
-                    htmlFor="opportunity-type"
-                    className="text-ink mb-1.5 block text-sm font-medium"
-                  >
-                    Type
-                  </label>
-                  <select
-                    id="opportunity-type"
-                    value={category ?? ""}
-                    onChange={(event) => setCategory(event.target.value || null)}
-                    className="border-hairline text-ink focus-visible:border-ink h-11 w-full rounded-md border bg-white px-3 text-sm outline-none transition"
-                  >
-                    <option value="">All types</option>
-                    {presentCategories.map((name) => (
-                      <option key={name} value={name}>
-                        {config.categories[name]?.label ?? name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
 
               <div className="border-hairline space-y-4 border-t pt-4">
                 <p className="text-ink-body text-sm">
@@ -407,30 +383,42 @@ export function OpportunityBrowser({
             </ul>
           </div>
         ) : (
-          categories
-            .map((name) => ({
-              name,
-              meta: config.categories[name],
-              entries: shown.filter((item) => item.category === name),
-            }))
-            .filter((section) => section.meta && section.entries.length > 0)
-            .map((section) => (
-              <section key={section.name} aria-labelledby={`section-${section.name}`}>
-                <h2
-                  id={`section-${section.name}`}
-                  className="font-editorial text-ink text-3xl font-light tracking-tight"
+          // The index beside the list is navigation only: every category stays
+          // on the page, a click just scrolls to it.
+          <div className="space-y-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-10 lg:space-y-0">
+            <CategoryIndex
+              label={`${plural} by type`}
+              links={groups.map((group) => ({
+                id: `category-${group.name}`,
+                label: group.meta.label,
+                count: group.entries.length,
+              }))}
+            />
+            <div className="space-y-12">
+              {groups.map((group) => (
+                <section
+                  key={group.name}
+                  id={`category-${group.name}`}
+                  aria-labelledby={`section-${group.name}`}
+                  className="scroll-mt-24"
                 >
-                  {section.meta!.label}
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">{section.meta!.blurb}</p>
-                <div className="mt-6">
-                  <OpportunityTableHead />
-                  <ul className="divide-hairline border-hairline divide-y border-b">
-                    {section.entries.map((item) => card(item, false))}
-                  </ul>
-                </div>
-              </section>
-            ))
+                  <h2
+                    id={`section-${group.name}`}
+                    className="font-editorial text-ink text-3xl font-light tracking-tight"
+                  >
+                    {group.meta.label}
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-600">{group.meta.blurb}</p>
+                  <div className="mt-6">
+                    <OpportunityTableHead />
+                    <ul className="divide-hairline border-hairline divide-y border-b">
+                      {group.entries.map((item) => card(item, false))}
+                    </ul>
+                  </div>
+                </section>
+              ))}
+            </div>
+          </div>
         )
       ) : items.length > 0 ? (
         <p className="border-hairline rounded-xl border border-dashed px-6 py-10 text-center text-sm text-slate-700">
