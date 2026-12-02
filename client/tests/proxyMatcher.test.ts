@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { config } from "../src/proxy";
+import { config, ROADMAP_MATCHER } from "../src/proxy";
 import { CONSOLE_POLICIES, resolveAccess } from "../src/flow/policy";
 
 /**
@@ -15,8 +15,15 @@ import { CONSOLE_POLICIES, resolveAccess } from "../src/flow/policy";
 const prefixOf = (matcher: string): string => matcher.replace(/\/:path\*$/, "");
 
 describe("proxy matcher", () => {
-  const matchers = config.matcher;
+  // The roadmap route is deliberately not a console; it is matched for the
+  // unpublished-sport redirect, and is asserted on its own below.
+  const matchers = config.matcher.filter((matcher) => matcher !== ROADMAP_MATCHER);
   const prefixes = matchers.map(prefixOf);
+
+  it("runs on the roadmap sport route for the redirect, and on nothing else public", () => {
+    expect(config.matcher).toContain(ROADMAP_MATCHER);
+    expect(config.matcher.length).toBe(matchers.length + 1);
+  });
 
   it("covers every governed console", () => {
     for (const policy of CONSOLE_POLICIES) {

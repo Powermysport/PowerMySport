@@ -30,12 +30,13 @@ export async function generateMetadata({
   const { sport } = await params;
   const guide = await fetchPathwayGuide(sport);
 
-  // Nothing published: answer with a real HTTP redirect or 404 here. Metadata
-  // resolves before the response starts streaming, so this is a true 307/404.
-  // Thrown from the component instead, Next has already committed a 200 and
-  // degrades to a meta refresh, so Google saw an empty indexable page and
-  // reported it as a Soft 404 (table-tennis, hockey, badminton, volleyball,
-  // swimming in Search Console).
+  // Nothing published. A listed sport never normally reaches this: `src/proxy.ts`
+  // answers it with a real 307 before rendering. That has to live in the proxy
+  // because `(marketing)/loading.tsx` starts streaming before this runs, so a
+  // `redirect()` from here, or from the component below, is a 200 plus a meta
+  // refresh, which Search Console reports as a Soft 404 (table-tennis, hockey,
+  // badminton, basketball). This stays as the fallback for when the proxy could
+  // not reach the API and failed open, and it still 404s a slug that is no sport.
   if (!guide || guide.stages.length === 0) {
     if (sportFromSlug(sport)) redirect("/roadmap");
     notFound();
