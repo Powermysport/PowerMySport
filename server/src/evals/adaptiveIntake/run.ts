@@ -191,7 +191,7 @@ type Services = {
 };
 
 /** The knowledge base, built in the throwaway database from the sources in the code. */
-async function seedKnowledge(
+export async function seedKnowledge(
   delayMs: number,
   knowledge: typeof import("../../shared/services/knowledgeRetrievalService")
 ): Promise<void> {
