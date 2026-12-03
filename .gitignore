@@ -27,5 +27,8 @@ pms-dump.gz
 
 claude outputs
 
+# Git Bash writes one of these into the working directory when it crashes
+*.stackdump
+
 .vercel
 .env*
