@@ -1,56 +1,106 @@
 /**
- * Geometry for the pathway road: a winding road of N stops that flattens into a
- * straight strip. One number, `collapse` (0 = full winding road, 1 = flat strip),
- * drives every measurement, so a single tween animates the whole morph.
+ * Geometry for the pathway road: a real perspective camera looking down a winding road
+ * laid on the ground. Stage 1 is near the viewer, the last stage is far towards the
+ * horizon. `collapse` (0 = 3D road, 1 = flat strip) morphs every point, so one tween
+ * animates the whole change.
+ *
+ * Only the road lies on the ground. Stops are upright pins standing on it and labels are
+ * flat text, so everything stays readable and tappable. The camera is projected here
+ * rather than with CSS 3D for that reason.
  *
  * Pure on purpose: the component only turns these numbers into attributes.
  */
 
-export interface RoadPoint {
+export interface RoadStop {
   readonly x: number;
+  /** Centre of the pin head, already lifted off the ground. */
   readonly y: number;
+  /** Where the pin touches the road. */
+  readonly baseY: number;
+  /** Pin head radius at this depth, blended towards the strip size. */
+  readonly radius: number;
+  /** Which side of the road the label sits on while the road is open. */
+  readonly side: "left" | "right";
+  /** Horizontal room for that label, from the stop to the edge of the road area. */
+  readonly room: number;
 }
 
 export interface RoadGeometry {
   readonly height: number;
-  readonly radius: number;
-  readonly margin: number;
-  readonly step: number;
   /** True on a phone-width road, where the strip is shorter and shows one label. */
   readonly narrow: boolean;
-  /** True when the road itself is phone-width (not merely short): side margins shrink and labels fit between neighbours. */
+  /** True when the road itself is phone-width (not merely short). */
   readonly compact: boolean;
-  readonly points: readonly RoadPoint[];
-  /** The whole road as one path. */
-  readonly fullPath: string;
+  /** Where the strip's first and last stops sit from the sides, and the gap between them. */
+  readonly stripMargin: number;
+  readonly stripStep: number;
+  /** Screen y of the horizon, and of the road's nearest and farthest stops (for gradients). */
+  readonly horizonY: number;
+  readonly nearY: number;
+  readonly farY: number;
+  readonly stops: readonly RoadStop[];
+  /** The road surface and its slightly wider verge, as filled shapes. */
+  readonly edgePath: string;
+  readonly bedPath: string;
+  /** The centre-line dashes, each foreshortened with distance. */
+  readonly dashPath: string;
   /** One path per leg, so a leg can be drawn in as it is travelled. */
   readonly legPaths: readonly string[];
 }
 
 /** Below this road width (or a short viewport) the strip keeps only the open stage's label, so it can be shorter. */
 export const NARROW_PX = 600;
+/** A phone held sideways: the strip must leave most of the screen for content. */
+export const SHORT_VIEWPORT_PX = 500;
 
-const FULL_HEIGHT = 400;
-const STRIP_HEIGHT = 120;
-const STRIP_HEIGHT_NARROW = 92;
-const FULL_MID = 200;
-const STRIP_MID = 30;
-const STRIP_MID_NARROW = 24;
-const FULL_AMPLITUDE = 105;
-/** Phones: a shorter winding road so the labels under it fit on one screen. */
-const FULL_HEIGHT_NARROW = 340;
-const FULL_MID_NARROW = 170;
-const FULL_AMPLITUDE_NARROW = 85;
-/** Side margins hold half a label, so the first and last labels never overflow the road. */
-export const FULL_MARGIN = 72;
+const FULL_HEIGHT = 480;
+const FULL_HEIGHT_NARROW = 400;
+export const STRIP_HEIGHT = 120;
+export const STRIP_HEIGHT_NARROW = 92;
+export const STRIP_MID = 30;
+export const STRIP_MID_NARROW = 24;
 export const STRIP_MARGIN = 64;
-/** Phone-width roads give the stops more room: labels are sized to fit between neighbours instead. */
-export const FULL_MARGIN_COMPACT = 44;
 export const STRIP_MARGIN_COMPACT = 24;
+export const STRIP_ROAD_HALF = 7;
+
 export const FULL_RADIUS = 23;
-const STRIP_RADIUS = 15;
-/** How far each curve handle reaches along its leg. Half the leg gives a smooth S. */
-const HANDLE_REACH = 0.5;
+export const STRIP_RADIUS = 15;
+/** Far pins shrink with distance but never below this share, so they stay easy to tap. */
+export const STOP_SHRINK_FLOOR = 0.62;
+/** How high a pin head floats above the road, in head radii. */
+export const PIN_LIFT = 1.7;
+
+/** Where the nearest and farthest contact points sit, from the bottom and top of the road area. */
+const NEAR_FROM_BOTTOM = 26;
+const FAR_FROM_TOP = 50;
+
+/** Camera: pitched down this far (radians), one unit above the ground, focal length 1. */
+const PITCH = 0.5;
+const SIN = Math.sin(PITCH);
+const COS = Math.cos(PITCH);
+/** Screen heights (focal 1, y down) of the nearest and farthest stop; the horizon is at -tan(PITCH). */
+const RAW_Y_NEAR = 0.2;
+const RAW_Y_FAR = -0.4;
+
+/** Road half-width in pixels at the nearest stop, and how much wider the verge is. */
+const ROAD_HALF = 36;
+const ROAD_HALF_NARROW = 27;
+const VERGE_PX = 3;
+/** Sideways swing at the nearest stop, as a share of width (capped on wide screens). */
+const SWING_SHARE = 0.27;
+const SWING_SHARE_COMPACT = 0.2;
+const SWING_MAX = 250;
+/** Bends per road, and how much the sway grows with distance so far bends stay visible. */
+const BEND_CYCLES = 1.1;
+const SWAY_GROWTH = 0.6;
+export const LABEL_GAP = 8;
+
+export const SAMPLES_PER_LEG = 14;
+/** Centre-line dashes are evenly spaced on the ground, in ground units. */
+export const DASH_PERIOD = 0.2;
+export const DASH_FILL = 0.5;
+export const DASH_HALF_SHARE = 0.05;
+const TANGENT_STEP = 0.01;
 
 export function lerp(from: number, to: number, t: number): number {
   return from + (to - from) * t;
@@ -60,13 +110,75 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function legPath(from: RoadPoint, to: RoadPoint): string {
-  const reach = (to.x - from.x) * HANDLE_REACH;
-  return `M${from.x} ${from.y} C${from.x + reach} ${from.y} ${to.x - reach} ${to.y} ${to.x} ${to.y}`;
+type Vec = readonly [number, number];
+
+const camDepth = (z: number): number => SIN + z * COS;
+const rawY = (z: number): number => (COS - z * SIN) / camDepth(z);
+/** Ground depth that appears at a given raw screen height. */
+const depthAtRawY = (y: number): number => (COS - y * SIN) / (y * COS + SIN);
+
+const Z_NEAR = depthAtRawY(RAW_Y_NEAR);
+const Z_FAR = depthAtRawY(RAW_Y_FAR);
+const HORIZON_RAW_Y = -Math.tan(PITCH);
+
+function toPath(path: readonly Vec[]): string {
+  return path.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
 }
 
-/** A phone held sideways: the strip must leave most of the screen for content. */
-export const SHORT_VIEWPORT_PX = 500;
+interface Frame {
+  readonly c: Vec;
+  readonly l: Vec;
+  readonly r: Vec;
+}
+
+/** The camera fit and the curve the road follows, shared by the SVG and the three.js renderers. */
+export function roadCurve(width: number, viewportHeight: number = Infinity) {
+  const compact = width < NARROW_PX;
+  const narrow = compact || viewportHeight < SHORT_VIEWPORT_PX;
+  const fullHeight = narrow ? FULL_HEIGHT_NARROW : FULL_HEIGHT;
+
+  // Camera fitted to the road area: one scale maps focal-1 units to pixels.
+  const nearPx = fullHeight - NEAR_FROM_BOTTOM;
+  const farPx = FAR_FROM_TOP;
+  const pxPerUnit = (nearPx - farPx) / (RAW_Y_NEAR - RAW_Y_FAR);
+  const cx = width / 2;
+  const nearScale = pxPerUnit / camDepth(Z_NEAR);
+  const swing = Math.min(width * (compact ? SWING_SHARE_COMPACT : SWING_SHARE), SWING_MAX);
+  const sway = swing / nearScale;
+  const roadHalfGround = (narrow ? ROAD_HALF_NARROW : ROAD_HALF) / nearScale;
+
+  const uOfZ = (z: number) => (RAW_Y_NEAR - rawY(z)) / (RAW_Y_NEAR - RAW_Y_FAR);
+  const zOfU = (u: number) => depthAtRawY(lerp(RAW_Y_NEAR, RAW_Y_FAR, u));
+  const groundX = (z: number) =>
+    -sway * Math.pow(z / Z_NEAR, SWAY_GROWTH) * Math.cos(2 * Math.PI * BEND_CYCLES * uOfZ(z));
+  /** Ground-plane right-hand direction of the road at depth z. */
+  const rightOf = (z: number): Vec => {
+    const dx = groundX(z + TANGENT_STEP) - groundX(z - TANGENT_STEP);
+    const len = Math.hypot(dx, 2 * TANGENT_STEP) || 1;
+    return [(2 * TANGENT_STEP) / len, -dx / len];
+  };
+  return {
+    compact,
+    narrow,
+    fullHeight,
+    nearPx,
+    farPx,
+    pxPerUnit,
+    cx,
+    nearScale,
+    roadHalfGround,
+    uOfZ,
+    zOfU,
+    groundX,
+    rightOf,
+    camDepth,
+    zNear: Z_NEAR,
+    zFar: Z_FAR,
+    pitch: PITCH,
+    /** Screen y (px) of the camera's optical centre when the road is fully open. */
+    centreY: nearPx - pxPerUnit * RAW_Y_NEAR,
+  };
+}
 
 export function roadGeometry(
   width: number,
@@ -75,41 +187,98 @@ export function roadGeometry(
   viewportHeight: number = Infinity
 ): RoadGeometry {
   const t = clamp(collapse, 0, 1);
-  const compact = width < NARROW_PX;
-  const narrow = compact || viewportHeight < SHORT_VIEWPORT_PX;
-  const height = lerp(
-    narrow ? FULL_HEIGHT_NARROW : FULL_HEIGHT,
-    narrow ? STRIP_HEIGHT_NARROW : STRIP_HEIGHT,
-    t
-  );
-  const mid = lerp(narrow ? FULL_MID_NARROW : FULL_MID, narrow ? STRIP_MID_NARROW : STRIP_MID, t);
-  const amplitude = (narrow ? FULL_AMPLITUDE_NARROW : FULL_AMPLITUDE) * (1 - t);
-  const margin = lerp(
-    compact ? FULL_MARGIN_COMPACT : FULL_MARGIN,
-    compact ? STRIP_MARGIN_COMPACT : STRIP_MARGIN,
-    t
-  );
-  const step = stopCount > 1 ? (width - 2 * margin) / (stopCount - 1) : 0;
+  const curve = roadCurve(width, viewportHeight);
+  const { compact, narrow, fullHeight, nearPx, farPx, pxPerUnit, cx, nearScale, roadHalfGround } =
+    curve;
+  const { uOfZ, zOfU, groundX, rightOf } = curve;
 
-  const points: RoadPoint[] = Array.from({ length: stopCount }, (_, i) => ({
-    x: margin + i * step,
-    y: mid + (i % 2 === 1 ? amplitude : -amplitude),
-  }));
+  const height = lerp(fullHeight, narrow ? STRIP_HEIGHT_NARROW : STRIP_HEIGHT, t);
+  const stripMid = narrow ? STRIP_MID_NARROW : STRIP_MID;
+  const stripMargin = compact ? STRIP_MARGIN_COMPACT : STRIP_MARGIN;
+  const stripStep = stopCount > 1 ? (width - 2 * stripMargin) / (stopCount - 1) : 0;
+  const stripX = (u: number) => stripMargin + u * (width - 2 * stripMargin);
 
-  const legPaths = points.slice(0, -1).map((from, i) => legPath(from, points[i + 1]));
-  const fullPath = legPaths
-    .map((leg, i) => (i === 0 ? leg : leg.replace(/^M[\d.\-]+ [\d.\-]+ /, "")))
-    .join(" ");
+  const project = (gx: number, z: number): Vec => [
+    cx + (pxPerUnit / camDepth(z)) * gx,
+    nearPx - pxPerUnit * (RAW_Y_NEAR - rawY(z)),
+  ];
+  const scaleAt = (z: number) => pxPerUnit / camDepth(z);
+
+  const frameAt = (z: number, halfGround: number, stripHalf: number): Frame => {
+    const u = uOfZ(z);
+    const gx = groundX(z);
+    const [rx, rz] = rightOf(z);
+    const fullC = project(gx, z);
+    const fullL = project(gx - rx * halfGround, z - rz * halfGround);
+    const fullR = project(gx + rx * halfGround, z + rz * halfGround);
+    const sx = stripX(u);
+    const blend = (full: Vec, sy: number): Vec => [lerp(full[0], sx, t), lerp(full[1], sy, t)];
+    return {
+      c: blend(fullC, stripMid),
+      l: blend(fullL, stripMid - stripHalf),
+      r: blend(fullR, stripMid + stripHalf),
+    };
+  };
+
+  const total = (stopCount - 1) * SAMPLES_PER_LEG;
+  const frames = Array.from({ length: total + 1 }, (_, i) =>
+    frameAt(zOfU(i / total), roadHalfGround, STRIP_ROAD_HALF)
+  );
+
+  const grow = (from: Vec, to: Vec, extra: number): Vec => {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const len = Math.hypot(dx, dy) || 1;
+    return [to[0] + (dx / len) * extra, to[1] + (dy / len) * extra];
+  };
+  const ribbon = (extra: number): string => {
+    const left = frames.map((f) => grow(f.c, f.l, extra));
+    const right = frames.map((f) => grow(f.c, f.r, extra)).reverse();
+    return `${toPath([...left, ...right])} Z`;
+  };
+
+  const dashes: string[] = [];
+  for (let z = Z_NEAR + DASH_PERIOD / 2; z + DASH_PERIOD * DASH_FILL < Z_FAR; z += DASH_PERIOD) {
+    const a = frameAt(z, roadHalfGround * DASH_HALF_SHARE, 1);
+    const b = frameAt(z + DASH_PERIOD * DASH_FILL, roadHalfGround * DASH_HALF_SHARE, 1);
+    dashes.push(`${toPath([a.l, b.l, b.r, a.r])} Z`);
+  }
+
+  const legPaths = Array.from({ length: stopCount - 1 }, (_, leg) =>
+    toPath(frames.slice(leg * SAMPLES_PER_LEG, (leg + 1) * SAMPLES_PER_LEG + 1).map((f) => f.c))
+  );
+
+  const stops: RoadStop[] = Array.from({ length: stopCount }, (_, i) => {
+    const u = stopCount > 1 ? i / (stopCount - 1) : 0;
+    const z = zOfU(u);
+    const [fullX, fullBaseY] = project(groundX(z), z);
+    const fullRadius =
+      FULL_RADIUS * (STOP_SHRINK_FLOOR + (1 - STOP_SHRINK_FLOOR) * (scaleAt(z) / nearScale));
+    const radius = lerp(fullRadius, STRIP_RADIUS, t);
+    const x = lerp(fullX, stripX(u), t);
+    const baseY = lerp(fullBaseY, stripMid, t);
+    const lift = fullRadius * PIN_LIFT * (1 - t);
+    // Labels go on the outer side of the bend the pin sits on.
+    const offCentre = fullX - cx;
+    const side =
+      Math.abs(offCentre) < 6 ? (i % 2 === 0 ? "right" : "left") : offCentre < 0 ? "left" : "right";
+    const room = (side === "right" ? width - fullX : fullX) - fullRadius - LABEL_GAP;
+    return { x, y: baseY - lift, baseY, radius, side, room };
+  });
 
   return {
     height,
-    radius: lerp(FULL_RADIUS, STRIP_RADIUS, t),
-    margin,
-    step,
     narrow,
     compact,
-    points,
-    fullPath,
+    stripMargin,
+    stripStep,
+    horizonY: nearPx - pxPerUnit * (RAW_Y_NEAR - HORIZON_RAW_Y),
+    nearY: nearPx,
+    farY: farPx,
+    stops,
+    edgePath: ribbon(VERGE_PX),
+    bedPath: ribbon(0),
+    dashPath: dashes.join(" "),
     legPaths,
   };
 }

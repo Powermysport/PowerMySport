@@ -4,7 +4,7 @@ import gsap from "gsap";
 import { useEffect, useRef, useState } from "react";
 
 import { CRICKET_ROAD_STAGES } from "../data/cricketRoadFixture";
-import { EASE_OUT, motionTimings } from "../utils/roadMotion";
+import { EASE_MORPH, EASE_OUT, motionTimings } from "../utils/roadMotion";
 import { RoadMap } from "./RoadMap";
 import { RoadStageContent } from "./RoadStageContent";
 
@@ -58,7 +58,7 @@ function StageStepper({ index, onSelect }: { index: number; onSelect: (index: nu
  * State 2: a stop is chosen, the road shrinks into a sticky strip, the stage fades in under it.
  * State 3: another stop is chosen from the strip, the content slides in the direction of travel.
  */
-export function PathwayRoadPrototype() {
+export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | "svg" }) {
   const [view, setView] = useState(-1);
   const [shown, setShown] = useState(0);
   const [mockupState, setMockupState] = useState<MockupState>(1);
@@ -113,7 +113,7 @@ export function PathwayRoadPrototype() {
         opacity: 1,
         duration: timings.heroCollapse,
         delay: timings.panelHide / 2,
-        ease: EASE_OUT,
+        ease: EASE_MORPH,
       });
       window.scrollTo({ top: 0 });
     } else if (previous === -1) {
@@ -125,7 +125,7 @@ export function PathwayRoadPrototype() {
         paddingTop: 0,
         opacity: 0,
         duration: timings.heroCollapse,
-        ease: EASE_OUT,
+        ease: EASE_MORPH,
       });
       gsap.fromTo(
         panel,
@@ -181,7 +181,7 @@ export function PathwayRoadPrototype() {
             view >= 0 ? "border-hairline" : "border-transparent"
           }`}
         >
-          <RoadMap stages={CRICKET_ROAD_STAGES} view={view} onSelect={select} />
+          <RoadMap stages={CRICKET_ROAD_STAGES} view={view} onSelect={select} engine={engine} />
         </div>
 
         {/* Announces only the stage name, so a screen reader is not read a whole page per switch. */}

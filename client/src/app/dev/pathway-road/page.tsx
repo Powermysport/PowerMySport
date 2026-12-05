@@ -14,7 +14,13 @@ export const metadata: Metadata = {
 const isVisible =
   process.env.NODE_ENV !== "production" || process.env.SHOW_PATHWAY_ROAD_PROTOTYPE === "true";
 
-export default function PathwayRoadPrototypePage() {
+interface PageProps {
+  searchParams: Promise<{ engine?: string }>;
+}
+
+// `?engine=svg` shows the SVG road instead of the three.js one, for comparing the two.
+export default async function PathwayRoadPrototypePage({ searchParams }: PageProps) {
   if (!isVisible) notFound();
-  return <PathwayRoadPrototype />;
+  const { engine } = await searchParams;
+  return <PathwayRoadPrototype engine={engine === "svg" ? "svg" : "three"} />;
 }

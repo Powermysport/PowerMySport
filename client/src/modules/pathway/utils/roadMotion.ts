@@ -12,12 +12,15 @@ import { CustomEase } from "gsap/CustomEase";
 
 export const EASE_OUT = "roadOut";
 export const EASE_IN_OUT = "roadInOut";
+/** Gentler than roadInOut: the road and the heading move together over a long distance. */
+export const EASE_MORPH = "roadMorph";
 
 // Registered once, in the browser only: CustomEase reads `window` when it registers.
 if (typeof window !== "undefined") {
   gsap.registerPlugin(CustomEase);
   CustomEase.create(EASE_OUT, "0.23, 1, 0.32, 1");
   CustomEase.create(EASE_IN_OUT, "0.77, 0, 0.175, 1");
+  CustomEase.create(EASE_MORPH, "0.65, 0, 0.25, 1");
 }
 
 export interface MotionTimings {
@@ -39,11 +42,11 @@ export interface MotionTimings {
 }
 
 const STANDARD: MotionTimings = {
-  morph: 0.45,
-  walk: 0.25,
-  heroCollapse: 0.3,
-  panelFade: 0.25,
-  panelDelay: 0.15,
+  morph: 0.7,
+  walk: 0.3,
+  heroCollapse: 0.7,
+  panelFade: 0.3,
+  panelDelay: 0.35,
   panelHide: 0.15,
   swapOut: 0.1,
   swapIn: 0.22,
