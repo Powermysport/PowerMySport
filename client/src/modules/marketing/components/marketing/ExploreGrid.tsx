@@ -132,7 +132,7 @@ export function ExploreGrid() {
                         ? "(min-width: 1024px) 50vw, 100vw"
                         : "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
                     }
-                    className={`-z-20 object-cover ${area.position} saturate-[0.65] transition-transform duration-700 ease-out group-hover:scale-[1.04] motion-reduce:transition-none`}
+                    className={`-z-20 object-cover ${area.position} transition-transform duration-700 ease-out group-hover:scale-[1.04] motion-reduce:transition-none`}
                   />
                   {/* Warm-ink fade: heavy where the text sits, light at the top. */}
                   <div
