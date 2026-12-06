@@ -13,8 +13,10 @@ import {
   lerp,
   roadGeometry,
   type RoadGeometry,
+  type RoadStop,
 } from "../utils/roadGeometry";
 import { EASE_MORPH, motionTimings } from "../utils/roadMotion";
+import { RoadPreviewCard } from "./RoadPreviewCard";
 
 interface RoadMapProps {
   stages: readonly RoadStage[];
@@ -26,6 +28,8 @@ interface RoadMapProps {
    * "svg" never loads three.js.
    */
   engine?: "three" | "svg";
+  /** Tallest the full road may be, in px, so a page that must fit its screen can cap it. */
+  maxHeight?: number;
 }
 
 /** What is drawing the road right now. */
@@ -55,7 +59,38 @@ const LABEL_MIN_WIDTH = 60;
 const SETTLED_COLLAPSE = 0.95;
 const LABEL_STRIP_PADDING = 6;
 const LABEL_MAX_WIDTH = 150;
+/** With room to spare, labels also carry a one-line question, so they can run wider. */
+const LABEL_MAX_WIDTH_ROOMY = 230;
+/** Narrower than this, the one-line question would wrap and make the label too tall, so it is left out. */
+const TEASER_MIN_WIDTH = 190;
 const NARROW_STRIP_LABEL_WIDTH = 110;
+/** A beside-road label narrower than this wraps "Ages 5 to 8" onto two lines and hits its neighbour, so the ages are left out (the stop's aria-label still has them). */
+const AGE_MIN_WIDTH = 110;
+
+const CARD_GAP = 14;
+
+/**
+ * Puts the preview card beside a stop, on the side away from its label (over the road, where
+ * the card can float above it), centred on the pin and kept inside the container. Its
+ * transform-origin is the pin's side, so it grows out of the pin.
+ */
+function placeCard(
+  card: HTMLElement,
+  container: HTMLElement,
+  point: { x: number; y: number; radius: number; side: "left" | "right" }
+) {
+  const cardWidth = card.offsetWidth;
+  const cardHeight = card.offsetHeight;
+  const toLeft = point.side === "right";
+  const rawX = toLeft
+    ? point.x - point.radius - CARD_GAP - cardWidth
+    : point.x + point.radius + CARD_GAP;
+  const x = clamp(rawX, 0, Math.max(0, container.clientWidth - cardWidth));
+  const y = clamp(point.y - cardHeight / 2, 0, Math.max(0, container.clientHeight - cardHeight));
+  card.style.left = `${x}px`;
+  card.style.top = `${y}px`;
+  card.style.transformOrigin = `${toLeft ? "100%" : "0%"} ${point.y - y}px`;
+}
 
 /** Hindi or Punjabi names, or a large system font, can make the open label taller than the strip. */
 function openLabelOverflow(
@@ -76,8 +111,8 @@ function swapProximity(collapse: number): number {
 }
 
 /** Beside the road a label takes the room between its stop and the edge, on the outer side. */
-function besideLabelWidth(room: number): number {
-  return Math.round(clamp(room, LABEL_MIN_WIDTH, LABEL_MAX_WIDTH));
+function besideLabelWidth(room: number, narrow: boolean): number {
+  return Math.round(clamp(room, LABEL_MIN_WIDTH, narrow ? LABEL_MAX_WIDTH : LABEL_MAX_WIDTH_ROOMY));
 }
 
 /** Under the strip each label has its own step of room; a phone shows only the open one. */
@@ -94,7 +129,13 @@ function stripLabelWidth(geometry: RoadGeometry): number {
  * two numbers and `draw` turns them into SVG attributes and transforms, so the
  * stops are real buttons the whole way through and never swap for a second copy.
  */
-export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapProps) {
+export function RoadMap({
+  stages,
+  view,
+  onSelect,
+  engine = "three",
+  maxHeight = Infinity,
+}: RoadMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const edgeRef = useRef<SVGPathElement>(null);
@@ -111,6 +152,16 @@ export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapPro
   const lastLayout = useRef("");
   const motion = useRef<MotionState>({ collapse: 0, position: 0, open: false, view: -1 });
   const canvasWrapRef = useRef<HTMLDivElement>(null);
+  // The stop being previewed. The index stays after the pointer leaves so the card can fade out.
+  const [preview, setPreview] = useState({ index: 0, visible: false });
+  const cardRef = useRef<HTMLElement>(null);
+  const stopPoints = useRef<readonly RoadStop[]>([]);
+  const previewIndex = useRef(0);
+  const showPreview = (index: number) => {
+    previewIndex.current = index;
+    setPreview({ index, visible: true });
+  };
+  const hidePreview = () => setPreview((current) => ({ ...current, visible: false }));
   const [renderer, setRenderer] = useState<Renderer>(engine === "three" ? "loading" : "svg");
   const { canvasRef, render } = useRoadWorld({
     enabled: engine === "three" && renderer !== "svg",
@@ -126,13 +177,13 @@ export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapPro
 
     const { collapse, position, open, view: current } = motion.current;
     const width = container.clientWidth;
-    const geometry = roadGeometry(width, stages.length, collapse, window.innerHeight);
+    const geometry = roadGeometry(width, stages.length, collapse, window.innerHeight, maxHeight);
 
     svg?.setAttribute("width", String(width));
     svg?.setAttribute("height", String(geometry.height));
 
     // With three.js drawing, the pins and labels follow where the camera put each stop.
-    const projected = render(width, window.innerHeight, { collapse, position, open });
+    const projected = render(width, window.innerHeight, { collapse, position, open }, maxHeight);
     const stops = projected
       ? geometry.stops.map((stop, i) => ({ ...stop, ...projected[i] }))
       : geometry.stops;
@@ -196,14 +247,12 @@ export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapPro
 
       const label = labelRefs.current[i];
       if (!label) return;
-      const labelWidth = besideRoad ? besideLabelWidth(point.room) : stripWidth;
+      const labelWidth = besideRoad ? besideLabelWidth(point.room, geometry.narrow) : stripWidth;
       if (besideRoad) {
         // Beside the road, on its outer side, centred on the stop's height.
         const onRight = point.side === "right";
-        const labelX = onRight
-          ? point.x + point.radius + LABEL_BELOW_GAP
-          : point.x - point.radius - LABEL_BELOW_GAP - labelWidth;
-        label.style.transform = `translate(${clamp(labelX, 0, width - labelWidth)}px, ${point.y}px) translateY(-50%)`;
+        const labelX = onRight ? point.labelAnchor : point.labelAnchor - labelWidth;
+        label.style.transform = `translate(${clamp(labelX, 0, width - labelWidth)}px, ${point.y + point.labelDy}px) translateY(-50%)`;
         label.style.textAlign = onRight ? "left" : "right";
       } else {
         // Under the strip, kept inside the road so an end stop never pushes text off screen.
@@ -215,6 +264,9 @@ export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapPro
         label.style.width = `${labelWidth}px`;
         label.dataset.width = String(labelWidth);
       }
+      label.dataset.mode = besideRoad ? "beside" : "strip";
+      label.dataset.teaser = String(!geometry.narrow && labelWidth >= TEASER_MIN_WIDTH);
+      label.dataset.age = String(!besideRoad || labelWidth >= AGE_MIN_WIDTH);
       const hidden = geometry.narrow && !besideRoad && i !== current;
       label.style.opacity = hidden ? "0" : String(opacity);
       label.style.filter = blur > 0.05 ? `blur(${blur}px)` : "";
@@ -227,7 +279,20 @@ export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapPro
       labelRefs.current[current] ?? null
     );
     container.style.height = `${geometry.height + overflow}px`;
-  }, [stages.length, render]);
+
+    stopPoints.current = stops;
+    const card = cardRef.current;
+    const previewed = stops[previewIndex.current];
+    if (card && previewed) placeCard(card, container, previewed);
+  }, [stages.length, render, maxHeight]);
+
+  // The card's height depends on the stage it shows, so place it again once that has rendered.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const container = containerRef.current;
+    const point = stopPoints.current[preview.index];
+    if (card && container && point) placeCard(card, container, point);
+  }, [preview.index]);
 
   useLayoutEffect(() => {
     draw();
@@ -360,6 +425,14 @@ export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapPro
         </svg>
       ) : null}
 
+      <RoadPreviewCard
+        ref={cardRef}
+        stage={stages[preview.index]}
+        index={preview.index}
+        total={stages.length}
+        visible={preview.visible && view < 0}
+      />
+
       {stages.map((stage, i) => {
         const isOpen = i === view;
         const isAhead = view >= 0 && i > view;
@@ -371,6 +444,10 @@ export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapPro
               }}
               type="button"
               onClick={() => onSelect(i)}
+              onPointerEnter={() => showPreview(i)}
+              onPointerLeave={hidePreview}
+              onFocus={() => showPreview(i)}
+              onBlur={hidePreview}
               aria-label={`Stage ${i + 1}: ${stage.name}, ages ${stage.ageRange}`}
               aria-current={isOpen ? "step" : undefined}
               style={{ width: STOP_SIZE, height: STOP_SIZE }}
@@ -393,12 +470,17 @@ export function RoadMap({ stages, view, onSelect, engine = "three" }: RoadMapPro
                 labelRefs.current[i] = node;
               }}
               aria-hidden
-              className="pointer-events-none absolute left-0 top-0 text-center leading-tight"
+              className="group pointer-events-none absolute left-0 top-0 text-center leading-tight"
             >
               <span className="font-editorial text-ink block text-[0.875rem] tracking-tight [overflow-wrap:anywhere] min-[600px]:text-[1.0625rem]">
                 {stage.name}
               </span>
-              <span className="text-ink-muted text-xs">Ages {stage.ageRange}</span>
+              <span className="text-ink-muted block text-xs group-data-[age=false]:hidden">
+                Ages {stage.ageRange}
+              </span>
+              <span className="font-editorial text-ink-body mt-1 block text-[0.8125rem] italic leading-snug group-data-[mode=strip]:hidden group-data-[teaser=false]:hidden">
+                {stage.coreQuestion}
+              </span>
             </span>
           </Fragment>
         );

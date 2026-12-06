@@ -58,7 +58,24 @@ const NOINDEX_HOSTS = [
     .filter(Boolean),
 ];
 
+/**
+ * Other devices on the LAN (a phone, a colleague's laptop) opening the dev server by IP.
+ *
+ * Next blocks dev-only assets for any origin but `localhost`, so without this the page
+ * arrives as bare server HTML: the JS chunks 403 and nothing hydrates. Development only.
+ * A LAN address changes with the network, so `DEV_ORIGINS` (comma separated hostnames)
+ * adds more without a code change.
+ */
+const DEV_ORIGINS = [
+  "10.95.197.71",
+  ...(process.env.DEV_ORIGINS ?? "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean),
+];
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins: DEV_ORIGINS,
   async headers() {
     return NOINDEX_HOSTS.map((host) => ({
       source: "/:path*",

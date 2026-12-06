@@ -146,9 +146,10 @@ function flatMaterial(color: string, opacity = 1): MeshBasicMaterial {
 export function createRoadWorld(
   width: number,
   stopCount: number,
-  viewportHeight: number
+  viewportHeight: number,
+  maxHeight: number = Infinity
 ): RoadWorld {
-  const curve = roadCurve(width, viewportHeight);
+  const curve = roadCurve(width, viewportHeight, maxHeight);
   const { narrow, compact, fullHeight, pxPerUnit, nearScale, roadHalfGround, zNear, zFar } = curve;
   const { uOfZ, zOfU, groundX, rightOf, centreY, camDepth } = curve;
 

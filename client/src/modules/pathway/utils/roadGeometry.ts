@@ -21,8 +21,12 @@ export interface RoadStop {
   readonly radius: number;
   /** Which side of the road the label sits on while the road is open. */
   readonly side: "left" | "right";
-  /** Horizontal room for that label, from the stop to the edge of the road area. */
+  /** Horizontal room for that label, from its anchor to the edge of the road area. */
   readonly room: number;
+  /** Where the label starts (right side) or ends (left side): clear of the pin and of the road beside it. */
+  readonly labelAnchor: number;
+  /** How far the label sits above (negative) or below the pin's height, to stay close to it. */
+  readonly labelDy: number;
 }
 
 export interface RoadGeometry {
@@ -53,8 +57,9 @@ export const NARROW_PX = 600;
 /** A phone held sideways: the strip must leave most of the screen for content. */
 export const SHORT_VIEWPORT_PX = 500;
 
-const FULL_HEIGHT = 480;
+const FULL_HEIGHT = 560;
 const FULL_HEIGHT_NARROW = 400;
+const FULL_HEIGHT_FLOOR = 320;
 export const STRIP_HEIGHT = 120;
 export const STRIP_HEIGHT_NARROW = 92;
 export const STRIP_MID = 30;
@@ -89,11 +94,21 @@ const VERGE_PX = 3;
 /** Sideways swing at the nearest stop, as a share of width (capped on wide screens). */
 const SWING_SHARE = 0.27;
 const SWING_SHARE_COMPACT = 0.2;
-const SWING_MAX = 250;
+const SWING_MAX = 330;
 /** Bends per road, and how much the sway grows with distance so far bends stay visible. */
 const BEND_CYCLES = 1.1;
 const SWAY_GROWTH = 0.6;
 export const LABEL_GAP = 8;
+/** Half the height of a label (name, ages, one-line question): the road is checked this far above and below its centre. */
+const LABEL_HALF_HEIGHT = 40;
+const LABEL_HALF_HEIGHT_NARROW = 30;
+/** A label may slide off its pin's height by up to this much, in steps, to sit closer to the pin. */
+const LABEL_SHIFT_MAX = 84;
+const LABEL_SHIFT_STEP = 6;
+/** Each px of slide costs this many px of distance from the pin, so the label only moves for a real gain. */
+const LABEL_SHIFT_COST = 0.4;
+/** `LABEL_HALF_HEIGHT` is an upper bound, so a label may nominally poke this far past the road area. */
+const LABEL_BOUNDS_SLACK = 12;
 
 export const SAMPLES_PER_LEG = 14;
 /** Centre-line dashes are evenly spaced on the ground, in ground units. */
@@ -132,10 +147,16 @@ interface Frame {
 }
 
 /** The camera fit and the curve the road follows, shared by the SVG and the three.js renderers. */
-export function roadCurve(width: number, viewportHeight: number = Infinity) {
+export function roadCurve(
+  width: number,
+  viewportHeight: number = Infinity,
+  maxHeight: number = Infinity
+) {
   const compact = width < NARROW_PX;
   const narrow = compact || viewportHeight < SHORT_VIEWPORT_PX;
-  const fullHeight = narrow ? FULL_HEIGHT_NARROW : FULL_HEIGHT;
+  const idealHeight = narrow ? FULL_HEIGHT_NARROW : FULL_HEIGHT;
+  // A page that must fit its screen caps the road, but never below what stops can breathe in.
+  const fullHeight = Math.round(clamp(maxHeight, FULL_HEIGHT_FLOOR, idealHeight));
 
   // Camera fitted to the road area: one scale maps focal-1 units to pixels.
   const nearPx = fullHeight - NEAR_FROM_BOTTOM;
@@ -184,10 +205,11 @@ export function roadGeometry(
   width: number,
   stopCount: number,
   collapse: number,
-  viewportHeight: number = Infinity
+  viewportHeight: number = Infinity,
+  maxHeight: number = Infinity
 ): RoadGeometry {
   const t = clamp(collapse, 0, 1);
-  const curve = roadCurve(width, viewportHeight);
+  const curve = roadCurve(width, viewportHeight, maxHeight);
   const { compact, narrow, fullHeight, nearPx, farPx, pxPerUnit, cx, nearScale, roadHalfGround } =
     curve;
   const { uOfZ, zOfU, groundX, rightOf } = curve;
@@ -248,6 +270,7 @@ export function roadGeometry(
     toPath(frames.slice(leg * SAMPLES_PER_LEG, (leg + 1) * SAMPLES_PER_LEG + 1).map((f) => f.c))
   );
 
+  const placedLabels: { side: "left" | "right"; centreY: number }[] = [];
   const stops: RoadStop[] = Array.from({ length: stopCount }, (_, i) => {
     const u = stopCount > 1 ? i / (stopCount - 1) : 0;
     const z = zOfU(u);
@@ -262,8 +285,55 @@ export function roadGeometry(
     const offCentre = fullX - cx;
     const side =
       Math.abs(offCentre) < 6 ? (i % 2 === 0 ? "right" : "left") : offCentre < 0 ? "left" : "right";
-    const room = (side === "right" ? width - fullX : fullX) - fullRadius - LABEL_GAP;
-    return { x, y: baseY - lift, baseY, radius, side, room };
+    // The label starts past the pin and past whatever part of the road runs beside it. Where the
+    // road runs flat past a pin, the road beside the label's whole height reaches far sideways,
+    // so the label may slide up or down a little to find a spot that sits close to the pin.
+    const pinY = baseY - lift;
+    const pinEdge = side === "right" ? x + radius : x - radius;
+    const half = narrow ? LABEL_HALF_HEIGHT_NARROW : LABEL_HALF_HEIGHT;
+    const anchorFor = (centreY: number) => {
+      let roadEdge = side === "right" ? -Infinity : Infinity;
+      for (const f of frames) {
+        for (const p of [f.l, f.r]) {
+          if (Math.abs(p[1] - centreY) > half) continue;
+          roadEdge = side === "right" ? Math.max(roadEdge, p[0]) : Math.min(roadEdge, p[0]);
+        }
+      }
+      return side === "right"
+        ? Math.max(pinEdge, roadEdge + VERGE_PX) + LABEL_GAP
+        : Math.min(pinEdge, roadEdge - VERGE_PX) - LABEL_GAP;
+    };
+    // Distance from the pin, plus a small cost for moving the label off the pin's height.
+    const cost = (anchor: number, dy: number) =>
+      Math.abs(anchor - pinEdge) + LABEL_SHIFT_COST * Math.abs(dy);
+    // A label must not land on one already placed on the same side, which includes its own
+    // resting spot if an earlier label has slid onto it.
+    // It also has to stay inside the road area, never riding up into the heading above it.
+    const clashes = (centreY: number) =>
+      centreY - half < -LABEL_BOUNDS_SLACK ||
+      centreY + half > height + LABEL_BOUNDS_SLACK ||
+      placedLabels.some(
+        (other) => other.side === side && Math.abs(other.centreY - centreY) < 2 * half + 4
+      );
+    let labelDy = 0;
+    let labelAnchor = anchorFor(pinY);
+    let bestCost = clashes(pinY) ? Infinity : cost(labelAnchor, 0);
+    for (let step = 1; step * LABEL_SHIFT_STEP <= LABEL_SHIFT_MAX; step++) {
+      for (const direction of [-1, 1]) {
+        const dy = direction * step * LABEL_SHIFT_STEP;
+        if (clashes(pinY + dy)) continue;
+        const anchor = anchorFor(pinY + dy);
+        const candidateCost = cost(anchor, dy);
+        if (candidateCost < bestCost) {
+          bestCost = candidateCost;
+          labelDy = dy;
+          labelAnchor = anchor;
+        }
+      }
+    }
+    placedLabels.push({ side, centreY: pinY + labelDy });
+    const room = side === "right" ? width - labelAnchor : labelAnchor;
+    return { x, y: pinY, baseY, radius, side, room, labelAnchor, labelDy };
   });
 
   return {

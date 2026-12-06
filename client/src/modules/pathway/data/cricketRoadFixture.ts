@@ -13,6 +13,8 @@ export interface RoadStage {
   readonly ageRange: string;
   readonly coreQuestion: string;
   readonly overview: string;
+  /** Three short lines for the hover preview, each taken from the overview and stage facts. */
+  readonly highlights: readonly string[];
 }
 
 export interface SituationAction {
@@ -42,6 +44,11 @@ export const CRICKET_ROAD_STAGES: readonly RoadStage[] = [
     coreQuestion: "Should my child try cricket?",
     overview:
       "Your child has just started, or you are thinking about it. The only job at this age is to find out if they love the game enough to keep coming back.",
+    highlights: [
+      "2 to 3 sessions a week, about an hour",
+      "Just a bat, a soft ball and shoes",
+      "The only job: see if they love it",
+    ],
   },
   {
     name: "Learn and Develop",
@@ -49,6 +56,11 @@ export const CRICKET_ROAD_STAGES: readonly RoadStage[] = [
     coreQuestion: "Is my child learning the basics the right way?",
     overview:
       "Cricket becomes a regular habit. Your child learns a proper grip, stance and bowling action and slowly moves to the leather ball. The job now is a good base and a safe body.",
+    highlights: [
+      "Proper grip, stance and bowling action",
+      "Slowly moves to the leather ball",
+      "The job: a good base and a safe body",
+    ],
   },
   {
     name: "Compete and Assess",
@@ -56,6 +68,11 @@ export const CRICKET_ROAD_STAGES: readonly RoadStage[] = [
     coreQuestion: "Where does my child really stand?",
     overview:
       "Matches now count. Your child plays district leagues and tournaments, and may go for state age-group trials. The aim is to learn where your child stands and whether they still love the game.",
+    highlights: [
+      "District leagues and tournaments",
+      "State age-group trials are possible",
+      "The aim: learn where your child stands",
+    ],
   },
   {
     name: "Performance and Decide",
@@ -63,6 +80,11 @@ export const CRICKET_ROAD_STAGES: readonly RoadStage[] = [
     coreQuestion: "How far can my child take cricket?",
     overview:
       "Training becomes more planned. Fitness, bowling load and school exams all need space in the same week. This is also the stage to be honest about what level is likely.",
+    highlights: [
+      "Fitness, bowling load and exams in one week",
+      "Training becomes more planned",
+      "Be honest about what level is likely",
+    ],
   },
   {
     name: "Pathway",
@@ -70,6 +92,11 @@ export const CRICKET_ROAD_STAGES: readonly RoadStage[] = [
     coreQuestion: "What is the right path after school?",
     overview:
       "Your child is close to the senior game. Most players will not reach the top level, so a good plan has more than one door.",
+    highlights: [
+      "Your child is close to the senior game",
+      "Most players will not reach the top level",
+      "A good plan has more than one door",
+    ],
   },
   {
     name: "Transition and Beyond",
@@ -77,6 +104,11 @@ export const CRICKET_ROAD_STAGES: readonly RoadStage[] = [
     coreQuestion: "What can cricket do for me next?",
     overview:
       "Whether the player reaches the state team or not, cricket does not have to end. Club play, coaching, umpiring, analysis and many other roles stay open.",
+    highlights: [
+      "State team or not, cricket can continue",
+      "Club play, coaching and umpiring",
+      "Analysis and many other roles stay open",
+    ],
   },
 ];
 

@@ -66,15 +66,21 @@ export function useRoadWorld({ enabled, stopCount, onReady, onFail }: UseRoadWor
 
   /** Draws one frame. Null until three.js has loaded. */
   const render = useCallback(
-    (width: number, viewportHeight: number, state: RoadWorldState): ProjectedStop[] | null => {
+    (
+      width: number,
+      viewportHeight: number,
+      state: RoadWorldState,
+      maxHeight: number = Infinity
+    ): ProjectedStop[] | null => {
       const engine = engineRef.current;
       if (!engine) return null;
 
-      // The world only depends on the layout, so it is rebuilt on a width or orientation change.
-      const key = `${width}|${viewportHeight < SHORT_VIEWPORT_PX}|${stopCount}`;
+      // The world only depends on the layout, so it is rebuilt on a width, orientation or
+      // available-height change.
+      const key = `${width}|${viewportHeight < SHORT_VIEWPORT_PX}|${stopCount}|${maxHeight}`;
       if (engine.key !== key || !engine.world) {
         engine.world?.dispose();
-        engine.world = engine.mod.createRoadWorld(width, stopCount, viewportHeight);
+        engine.world = engine.mod.createRoadWorld(width, stopCount, viewportHeight, maxHeight);
         engine.renderer.setSize(width, engine.world.height);
         engine.key = key;
       }

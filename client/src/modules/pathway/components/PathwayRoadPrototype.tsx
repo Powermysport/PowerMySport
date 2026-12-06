@@ -17,7 +17,10 @@ const STATE_BUTTONS: readonly { state: MockupState; label: string }[] = [
 ];
 
 const STAGE_COUNT = CRICKET_ROAD_STAGES.length;
-const HERO_PADDING_TOP = 40;
+/** Matches the hero's `pt-6`, which the open and close tweens animate. */
+const HERO_PADDING_TOP = 24;
+/** Breathing room kept under the full road, so it never touches the bottom of the screen. */
+const ROAD_BOTTOM_GAP = 16;
 
 /** Big previous/next targets at the end of a stage, for thumbs that miss the small strip stops. */
 function StageStepper({ index, onSelect }: { index: number; onSelect: (index: number) => void }) {
@@ -62,7 +65,12 @@ export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | 
   const [view, setView] = useState(-1);
   const [shown, setShown] = useState(0);
   const [mockupState, setMockupState] = useState<MockupState>(1);
+  const [roadMaxHeight, setRoadMaxHeight] = useState(Infinity);
+  // Only the full road is locked to one screen; an open stage scrolls the page as usual.
+  const isFullRoad = view === -1;
+  const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
+  const heroInnerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const previousView = useRef(-1);
@@ -84,6 +92,29 @@ export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | 
     if (state === 2) return select(0);
     select(view === -1 ? 0 : (view + 1) % STAGE_COUNT);
   };
+
+  // The full road gets whatever screen is left under the heading. The heading's natural height
+  // is read from its inner block, which the open/close tweens never touch.
+  useEffect(() => {
+    const root = rootRef.current;
+    const heroInner = heroInnerRef.current;
+    if (!root || !heroInner) return;
+    // Measured from the screen, not the root, because the root only has a fixed height while
+    // the full road is showing.
+    const measure = () => {
+      const top = root.getBoundingClientRect().top + window.scrollY;
+      const available = window.innerHeight - top - HERO_PADDING_TOP - heroInner.offsetHeight;
+      setRoadMaxHeight(Math.floor(available - ROAD_BOTTOM_GAP));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(heroInner);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   useEffect(() => {
     const hero = heroRef.current;
@@ -162,26 +193,42 @@ export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | 
     view >= 0 ? `Stage ${view + 1} of ${STAGE_COUNT}: ${CRICKET_ROAD_STAGES[view].name}` : "";
 
   return (
-    <div className="bg-paper min-h-screen pb-24">
-      <div className="mx-auto w-[min(60rem,100%-2rem)]">
-        <section ref={heroRef} className="overflow-hidden pt-6 sm:pt-10">
-          <p className="text-ink-muted text-[0.8125rem] font-medium">
-            Cricket pathway · for parents
-          </p>
-          <h1 className="font-editorial text-ink mb-2.5 mt-2 max-w-[11em] text-[clamp(1.75rem,6vw,4rem)] font-light leading-[1.05] sm:mb-3.5 sm:mt-2.5">
-            Understand. Question. Observe. Decide. Act.
-          </h1>
-          <p className="text-ink-body max-w-[34em] text-base sm:text-lg">
-            Six stages from a first bat to what comes after. Choose a stop to open that stage.
-          </p>
+    // With the full road showing, the page is exactly one screen tall (below the site header) so
+    // it has no scrollbar: the heading takes what it needs and the road fits the rest. An open
+    // stage scrolls the page as usual.
+    <div
+      ref={rootRef}
+      className={`bg-paper flex min-h-[calc(100dvh-var(--page-header-height,4rem))] flex-col ${
+        isFullRoad ? "h-[calc(100dvh-var(--page-header-height,4rem))] overflow-hidden" : "pb-24"
+      }`}
+    >
+      <div className="mx-auto flex min-h-0 w-[min(80rem,100%-2rem)] flex-1 flex-col">
+        <section ref={heroRef} className="shrink-0 overflow-hidden pt-6">
+          <div ref={heroInnerRef}>
+            <p className="text-ink-muted text-[0.8125rem] font-medium">
+              Cricket pathway · for parents
+            </p>
+            <h1 className="font-editorial text-ink mb-1.5 mt-1.5 text-[clamp(1.5rem,4.2vw,2.75rem)] font-light leading-[1.08] sm:mb-2">
+              Understand. Question. Observe. Decide. Act.
+            </h1>
+            <p className="text-ink-body max-w-[40em] text-sm sm:text-base">
+              Six stages from a first bat to what comes after. Choose a stop to open that stage.
+            </p>
+          </div>
         </section>
 
         <div
-          className={`bg-paper sticky top-0 z-30 border-b transition-colors ${
+          className={`bg-paper sticky top-0 z-30 shrink-0 border-b transition-colors ${
             view >= 0 ? "border-hairline" : "border-transparent"
           }`}
         >
-          <RoadMap stages={CRICKET_ROAD_STAGES} view={view} onSelect={select} engine={engine} />
+          <RoadMap
+            stages={CRICKET_ROAD_STAGES}
+            view={view}
+            onSelect={select}
+            engine={engine}
+            maxHeight={roadMaxHeight}
+          />
         </div>
 
         {/* Announces only the stage name, so a screen reader is not read a whole page per switch. */}
@@ -190,7 +237,7 @@ export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | 
         </p>
 
         <div ref={panelRef} style={{ height: 0, opacity: 0 }} className="overflow-hidden">
-          <div ref={contentRef} className="max-w-[45rem] pb-10 pt-7">
+          <div ref={contentRef} className="mx-auto max-w-[45rem] pb-10 pt-7">
             <RoadStageContent index={shown} />
             <StageStepper index={shown} onSelect={select} />
           </div>
