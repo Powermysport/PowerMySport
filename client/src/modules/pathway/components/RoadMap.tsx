@@ -15,6 +15,7 @@ import {
   type RoadGeometry,
   type RoadStop,
 } from "../utils/roadGeometry";
+import { PRESS_PIN } from "../utils/pressFeedback";
 import { EASE_MORPH, motionTimings } from "../utils/roadMotion";
 import { RoadPreviewCard } from "./RoadPreviewCard";
 
@@ -461,7 +462,7 @@ export function RoadMap({
               className="group absolute left-0 top-0 rounded-full p-0 before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600"
             >
               <span
-                className={`font-editorial flex h-full w-full items-center justify-center rounded-full border-2 text-[1.375rem] transition-colors ${
+                className={`font-editorial flex h-full w-full items-center justify-center rounded-full border-2 text-[1.375rem] ${PRESS_PIN} ${
                   isOpen
                     ? "border-ink bg-ink text-paper"
                     : isAhead

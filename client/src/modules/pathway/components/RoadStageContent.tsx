@@ -11,6 +11,7 @@ import {
   STAGE_ONE_SIGNALS,
   STAGE_ONE_WORRIES,
 } from "../data/cricketRoadFixture";
+import { PRESS_BUTTON, PRESS_WIDE } from "../utils/pressFeedback";
 
 const LABEL = "mb-2.5 text-xs font-medium text-ink-muted";
 
@@ -79,7 +80,7 @@ function StageOneBody() {
               type="button"
               aria-pressed={i === picked}
               onClick={() => setPicked(i)}
-              className={`rounded-md border px-3 py-1.5 text-[0.8125rem] font-medium transition-colors ${
+              className={`rounded-md border px-3 py-1.5 text-[0.8125rem] font-medium ${PRESS_BUTTON} ${
                 i === picked
                   ? "border-ink bg-ink text-paper"
                   : "border-hairline text-ink-body hover:border-ink"
@@ -89,12 +90,15 @@ function StageOneBody() {
             </button>
           ))}
         </div>
-        <p className="font-editorial text-ink mb-3.5 min-h-[60px] text-[1.4375rem] leading-[1.3]">
+        <p
+          key={picked}
+          className="disclosure-in font-editorial text-ink mb-3.5 min-h-[60px] text-[1.4375rem] leading-[1.3]"
+        >
           {STAGE_ONE_ACTIONS[picked].action}
         </p>
         <Link
           href="/booking"
-          className="inline-block rounded-md bg-indigo-600 px-[18px] py-[11px] text-[0.9375rem] font-medium text-white transition-colors hover:bg-indigo-700"
+          className={`inline-block rounded-md bg-indigo-600 px-[18px] py-[11px] text-[0.9375rem] font-medium text-white hover:bg-indigo-700 ${PRESS_WIDE}`}
         >
           Find trial sessions near you
         </Link>
@@ -119,7 +123,7 @@ function StageOneBody() {
           What you may be worried about
         </h3>
         {STAGE_ONE_WORRIES.map((worry) => (
-          <details key={worry.question} className="border-hairline group border-b">
+          <details key={worry.question} className="border-hairline disclosure-in group border-b">
             <summary className="text-ink flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-[0.9375rem] font-medium [&::-webkit-details-marker]:hidden">
               {worry.question}
               <span

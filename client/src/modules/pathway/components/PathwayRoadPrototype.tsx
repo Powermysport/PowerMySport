@@ -4,6 +4,7 @@ import gsap from "gsap";
 import { useEffect, useRef, useState } from "react";
 
 import { CRICKET_ROAD_STAGES } from "../data/cricketRoadFixture";
+import { PRESS_WIDE } from "../utils/pressFeedback";
 import { EASE_MORPH, EASE_OUT, motionTimings } from "../utils/roadMotion";
 import { RoadMap } from "./RoadMap";
 import { RoadStageContent } from "./RoadStageContent";
@@ -18,8 +19,7 @@ const ROAD_BOTTOM_GAP = 16;
 function StageStepper({ index, onSelect }: { index: number; onSelect: (index: number) => void }) {
   const previous = CRICKET_ROAD_STAGES[index - 1];
   const next = CRICKET_ROAD_STAGES[index + 1];
-  const buttonClass =
-    "border-hairline text-ink hover:bg-paper-deep flex min-h-14 flex-1 flex-col justify-center rounded-lg border px-4 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600";
+  const buttonClass = `border-hairline text-ink hover:bg-paper-deep flex min-h-14 flex-1 flex-col justify-center rounded-lg border px-4 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${PRESS_WIDE}`;
   return (
     <nav aria-label="Move between stages" className="mt-10 flex gap-3">
       {previous ? (
