@@ -8,14 +8,6 @@ import { EASE_MORPH, EASE_OUT, motionTimings } from "../utils/roadMotion";
 import { RoadMap } from "./RoadMap";
 import { RoadStageContent } from "./RoadStageContent";
 
-type MockupState = 1 | 2 | 3;
-
-const STATE_BUTTONS: readonly { state: MockupState; label: string }[] = [
-  { state: 1, label: "1 Full road" },
-  { state: 2, label: "2 Stage open" },
-  { state: 3, label: "3 Switch stage" },
-];
-
 const STAGE_COUNT = CRICKET_ROAD_STAGES.length;
 /** Matches the hero's `pt-6`, which the open and close tweens animate. */
 const HERO_PADDING_TOP = 24;
@@ -64,7 +56,6 @@ function StageStepper({ index, onSelect }: { index: number; onSelect: (index: nu
 export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | "svg" }) {
   const [view, setView] = useState(-1);
   const [shown, setShown] = useState(0);
-  const [mockupState, setMockupState] = useState<MockupState>(1);
   const [roadMaxHeight, setRoadMaxHeight] = useState(Infinity);
   // Only the full road is locked to one screen; an open stage scrolls the page as usual.
   const isFullRoad = view === -1;
@@ -78,19 +69,11 @@ export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | 
   const select = (index: number) => {
     if (index === view) return;
     if (view === -1) setShown(index);
-    setMockupState(view === -1 ? 2 : 3);
     setView(index);
   };
 
   const showFullRoad = () => {
     setView(-1);
-    setMockupState(1);
-  };
-
-  const handleStateButton = (state: MockupState) => {
-    if (state === 1) return showFullRoad();
-    if (state === 2) return select(0);
-    select(view === -1 ? 0 : (view + 1) % STAGE_COUNT);
   };
 
   // The full road gets whatever screen is left under the heading. The heading's natural height
@@ -199,12 +182,12 @@ export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | 
     <div
       ref={rootRef}
       className={`bg-paper flex min-h-[calc(100dvh-var(--page-header-height,4rem))] flex-col ${
-        isFullRoad ? "h-[calc(100dvh-var(--page-header-height,4rem))] overflow-hidden" : "pb-24"
+        isFullRoad ? "h-[calc(100dvh-var(--page-header-height,4rem))] overflow-hidden" : ""
       }`}
     >
       <div className="mx-auto flex min-h-0 w-[min(80rem,100%-2rem)] flex-1 flex-col">
         <section ref={heroRef} className="shrink-0 overflow-hidden pt-6">
-          <div ref={heroInnerRef}>
+          <div ref={heroInnerRef} className="pb-3">
             <p className="text-ink-muted text-[0.8125rem] font-medium">
               Cricket pathway · for parents
             </p>
@@ -218,7 +201,7 @@ export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | 
         </section>
 
         <div
-          className={`bg-paper sticky top-0 z-30 shrink-0 border-b transition-colors ${
+          className={`bg-paper sticky top-[var(--page-header-height,4rem)] z-30 shrink-0 border-b transition-colors ${
             view >= 0 ? "border-hairline" : "border-transparent"
           }`}
         >
@@ -238,33 +221,17 @@ export function PathwayRoadPrototype({ engine = "three" }: { engine?: "three" | 
 
         <div ref={panelRef} style={{ height: 0, opacity: 0 }} className="overflow-hidden">
           <div ref={contentRef} className="mx-auto max-w-[45rem] pb-10 pt-7">
+            <button
+              type="button"
+              onClick={showFullRoad}
+              className="text-ink-muted hover:text-ink mb-5 text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              ← Back to the full road
+            </button>
             <RoadStageContent index={shown} />
             <StageStepper index={shown} onSelect={select} />
           </div>
         </div>
-      </div>
-
-      <div
-        role="group"
-        aria-label="Mockup state controls"
-        className="bg-ink fixed bottom-4 right-4 z-40 flex items-center gap-1.5 rounded-xl p-2"
-      >
-        <span className="text-ink-ash pl-2 pr-1.5 text-[0.6875rem]">Jump to</span>
-        {STATE_BUTTONS.map(({ state, label }) => (
-          <button
-            key={state}
-            type="button"
-            aria-pressed={mockupState === state}
-            onClick={() => handleStateButton(state)}
-            className={`rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-              mockupState === state
-                ? "border-paper bg-paper text-ink"
-                : "text-paper border-ink-body hover:border-paper"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
       </div>
     </div>
   );

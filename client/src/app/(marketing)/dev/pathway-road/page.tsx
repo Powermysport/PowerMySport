@@ -26,13 +26,5 @@ export default async function PathwayRoadPrototypePage({ searchParams }: PagePro
   await connection();
   if (!isVisible()) notFound();
   const { engine } = await searchParams;
-  return (
-    <>
-      {/* Stands in for the site header (h-16) the real page sits under, so the fit is honest. */}
-      <div className="bg-ink text-paper flex h-16 items-center px-6 text-sm">
-        Site header placeholder (dev only)
-      </div>
-      <PathwayRoadPrototype engine={engine === "svg" ? "svg" : "three"} />
-    </>
-  );
+  return <PathwayRoadPrototype engine={engine === "svg" ? "svg" : "three"} />;
 }

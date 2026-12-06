@@ -64,8 +64,10 @@ const LABEL_MAX_WIDTH_ROOMY = 230;
 /** Narrower than this, the one-line question would wrap and make the label too tall, so it is left out. */
 const TEASER_MIN_WIDTH = 190;
 const NARROW_STRIP_LABEL_WIDTH = 110;
-/** A beside-road label narrower than this wraps "Ages 5 to 8" onto two lines and hits its neighbour, so the ages are left out (the stop's aria-label still has them). */
+/** A beside-road label narrower than this wraps "Ages 5 to 8" onto two lines and hits its neighbour, so it shows the shorter "5 to 8" instead. */
 const AGE_MIN_WIDTH = 110;
+/** Below this even "5 to 8" would wrap, so the ages are left out (the stop's aria-label still has them). */
+const SHORT_AGE_MIN_WIDTH = 56;
 
 const CARD_GAP = 14;
 
@@ -266,7 +268,12 @@ export function RoadMap({
       }
       label.dataset.mode = besideRoad ? "beside" : "strip";
       label.dataset.teaser = String(!geometry.narrow && labelWidth >= TEASER_MIN_WIDTH);
-      label.dataset.age = String(!besideRoad || labelWidth >= AGE_MIN_WIDTH);
+      label.dataset.age =
+        !besideRoad || labelWidth >= AGE_MIN_WIDTH
+          ? "full"
+          : labelWidth >= SHORT_AGE_MIN_WIDTH
+            ? "short"
+            : "none";
       const hidden = geometry.narrow && !besideRoad && i !== current;
       label.style.opacity = hidden ? "0" : String(opacity);
       label.style.filter = blur > 0.05 ? `blur(${blur}px)` : "";
@@ -475,8 +482,11 @@ export function RoadMap({
               <span className="font-editorial text-ink block text-[0.875rem] tracking-tight [overflow-wrap:anywhere] min-[600px]:text-[1.0625rem]">
                 {stage.name}
               </span>
-              <span className="text-ink-muted block text-xs group-data-[age=false]:hidden">
+              <span className="text-ink-muted block text-xs group-data-[age=none]:hidden group-data-[age=short]:hidden">
                 Ages {stage.ageRange}
+              </span>
+              <span className="text-ink-muted hidden text-xs group-data-[age=short]:block">
+                {stage.ageRange}
               </span>
               <span className="font-editorial text-ink-body mt-1 block text-[0.8125rem] italic leading-snug group-data-[mode=strip]:hidden group-data-[teaser=false]:hidden">
                 {stage.coreQuestion}

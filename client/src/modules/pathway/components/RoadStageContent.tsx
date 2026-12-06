@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import {
@@ -34,8 +35,7 @@ function Heading({ index }: { index: number }) {
 function Placeholder() {
   return (
     <div className="border-hairline text-ink-muted mt-6 border-t pt-5 text-sm">
-      Same layered layout as stage 1: facts, a do-now picker, what to watch for, folded worries and
-      a fork in the road. Placeholder only.
+      We are still writing this stage. Stage 1 shows the layout it will have.
       {[90, 75, 82, 60].map((width) => (
         <span
           key={width}
@@ -51,23 +51,26 @@ function StageOneBody() {
   const [picked, setPicked] = useState(0);
   return (
     <>
-      <dl className="border-hairline mt-[18px] grid grid-cols-3 border-y">
+      {/* A list on a phone, where three columns leave each fact about 90px to wrap in. */}
+      <dl className="border-hairline divide-hairline mt-[18px] grid grid-cols-1 divide-y border-y sm:grid-cols-3 sm:divide-y-0">
         {STAGE_ONE_FACTS.map((fact, i) => (
           <div
             key={fact.value}
-            className={`py-3 pr-3 ${i > 0 ? "border-hairline border-l pl-3.5" : ""}`}
+            className={`flex items-baseline justify-between gap-4 py-2.5 sm:block sm:py-3 sm:pr-3 ${
+              i > 0 ? "border-hairline sm:border-l sm:pl-3.5" : ""
+            }`}
           >
-            <dt className="font-editorial text-ink text-[1.75rem] font-light leading-[1.1]">
+            <dt className="font-editorial text-ink text-2xl font-light leading-[1.1] sm:text-[1.75rem]">
               {fact.value}
             </dt>
-            <dd className="text-ink-muted text-xs">{fact.caption}</dd>
+            <dd className="text-ink-muted text-right text-xs sm:text-left">{fact.caption}</dd>
           </div>
         ))}
       </dl>
 
       <section className="pb-5 pt-6" aria-labelledby="do-now">
         <h3 id="do-now" className={LABEL}>
-          What to do now. Pick the line that describes you.
+          Where is your child right now? Tap the closest one.
         </h3>
         <div className="mb-3 flex flex-wrap gap-2">
           {STAGE_ONE_ACTIONS.map((item, i) => (
@@ -89,12 +92,12 @@ function StageOneBody() {
         <p className="font-editorial text-ink mb-3.5 min-h-[60px] text-[1.4375rem] leading-[1.3]">
           {STAGE_ONE_ACTIONS[picked].action}
         </p>
-        <button
-          type="button"
-          className="rounded-md bg-indigo-600 px-[18px] py-[11px] text-[0.9375rem] font-medium text-white transition-colors hover:bg-indigo-700"
+        <Link
+          href="/booking"
+          className="inline-block rounded-md bg-indigo-600 px-[18px] py-[11px] text-[0.9375rem] font-medium text-white transition-colors hover:bg-indigo-700"
         >
           Find trial sessions near you
-        </button>
+        </Link>
       </section>
 
       <section className="border-hairline border-t py-5" aria-labelledby="watch-for">
@@ -139,7 +142,7 @@ function StageOneBody() {
 
       <section className="border-hairline border-t py-5" aria-labelledby="fork">
         <h3 id="fork" className={LABEL}>
-          A fork in the road: three choices ahead
+          Three choices coming up
         </h3>
         <ul className="grid gap-3 sm:grid-cols-3">
           {STAGE_ONE_CHOICES.map((choice) => (
