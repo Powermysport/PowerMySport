@@ -76,10 +76,12 @@ so anything the new API queues is delivered by Beanstalk's worker, which is stil
 https://acme-staging-v02.api.letsencrypt.org/directory`) in Phase 2, then production.
    - Fallback if the plugin fails: issue certificates elsewhere with `lego` (DNS-01) and mount
      them with `tls <cert> <key>`. Unverified that lego supports Vercel; check before relying.
-7. Caddyfile (done, not yet run): `acme_dns vercel {env.VERCEL_API_TOKEN}` replaces the test-certificate
-   option (a
-   documented global option; the plugin README only shows the per-site `tls { dns ... }`
-   form), and add `lb_try_duration 5s` to each `reverse_proxy` (default is 0, meaning no
+7. Caddyfile (done; DNS-01 verified end to end on 2026-12-09 with a Let's Encrypt staging
+   certificate for a throwaway host): a global `cert_issuer acme { dns vercel {env.VERCEL_API_TOKEN}
+propagation_delay 60s }` block. The delay is required: without it Let's Encrypt's secondary
+   validators rejected the challenge. The DNS zone is owned by the `powermysport` Vercel account
+   (Hobby, team id in the account), and a token from that account works with no team id setting.
+   Also add `lb_try_duration 5s` to each `reverse_proxy` (default is 0, meaning no
    retry; GETs and failed connections are retried). Keep the `caddy_data:/data` volume: it
    holds the certificates, and Caddy says it must be persistent.
 8. Optional: for `/_next/static/*`, fall back to the old Vercel deployment URL on a 404, which
@@ -164,7 +166,7 @@ Namespace=aws:autoscaling:asg,OptionName=MinSize,Value=0`; AWS documents this). 
    jobs is harmless (everything is database-backed and catches up); overlap is not.
 5. Rollback from here: set `MinSize` back to 1, jobs switch off on the new box, point `api`
    back at the load balancer. Minutes, not seconds, so only do step 3 once step 2 is clean.
-6. Delete the Vercel API token, remove `acme_dns` and `VERCEL_API_TOKEN` from the Caddy setup,
+6. Delete the Vercel API token, remove the `dns vercel` line, `propagation_delay` and `VERCEL_API_TOKEN` from the Caddy setup,
    and reload Caddy. Renewals then use HTTP-01, which works now that DNS points here. A reload
    closes open WebSockets (they reconnect), so do it off-peak.
 

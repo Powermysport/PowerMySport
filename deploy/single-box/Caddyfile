@@ -4,14 +4,20 @@
 # Certificates use the DNS-01 challenge through the Vercel DNS plugin (see Dockerfile.caddy), so
 # they are issued BEFORE DNS points at this box and nobody sees a TLS error at cutover.
 #   VERCEL_API_TOKEN: short-lived Vercel token. Delete it after cutover, then remove the
-#                     `acme_dns` line and reload; renewals then use HTTP-01.
+#                     `dns vercel` line (and `propagation_delay`) and reload; renewals then use HTTP-01.
 #   ACME_CA:          leave unset for Let's Encrypt production. For the first dry run set it to
 #                     https://acme-staging-v02.api.letsencrypt.org/directory (staging
 #                     certificates are not trusted by browsers; unset it for the real ones).
 {
-	email {$ACME_EMAIL}
-	acme_ca {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
-	acme_dns vercel {env.VERCEL_API_TOKEN}
+	cert_issuer acme {
+		dir {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+		email {$ACME_EMAIL}
+		dns vercel {env.VERCEL_API_TOKEN}
+		# Without this, Let's Encrypt's secondary validators can read Vercel DNS before the
+		# new TXT record has reached every location and reject the challenge (seen in the
+		# 2026-12-09 staging test). 60s fixed it.
+		propagation_delay 60s
+	}
 }
 
 # www always redirects to the apex (the apex is the canonical host).
