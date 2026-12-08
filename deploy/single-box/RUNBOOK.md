@@ -116,7 +116,8 @@ Values seen in public DNS on 2026-12-06, **save them first** for rollback:
 Steps:
 
 1. TTLs (measured 2026-12-08): `api` is 60 s; the automatic apex, `www`, `community` and
-   `admin` records are 1800 s and cannot be edited, only overridden by a custom record. Save the
+   `admin` records are 1800 s and cannot be edited, only overridden by a custom record. The
+   Vercel dashboard shows 60 s for them; that is wrong, the nameserver serves 1800 s. Save the
    exact current answers first with `nslookup -debug <host> ns1.vercel-dns.com` (the table above
    is from public resolvers and Vercel rotates addresses).
 2. Confirm all five certificates were already issued (`docker compose logs caddy`).
@@ -126,8 +127,11 @@ Steps:
    `curl -sI https://<host>/` and confirm a real certificate and the right app.
 5. Do the apex and `www` last and at a quiet hour. Certificates already exist (DNS-01), so a
    visitor whose resolver sees the new IP early gets a valid certificate, not a TLS error.
-6. A custom `A` record for the apex in Vercel DNS should override the project's default.
-   Confirm with `nslookup powermysport.com 8.8.8.8` right after saving.
+6. A custom `A` record for the apex in Vercel DNS should override the project's default
+   (an automatic ALIAS). This has NOT been proven on this zone: confirm with
+   `nslookup -debug powermysport.com ns1.vercel-dns.com` right after saving, before relying on it.
+7. Do not touch the other records in the zone: the `_053a562c...api` ACM validation CNAME, the
+   `4him3cc2tx2d` Google verification CNAME, the CAA records and the mail records.
 
 ## 7. Verify
 
@@ -149,7 +153,8 @@ still serving the old stack.
 
 - Remove the domains from the Vercel projects (mind the Add Domains dialog trap: set the
   redirect first, never press Enter in the field, and check `curl -sI https://powermysport.com/about` after).
-- Terminate the Beanstalk environment and its load balancer; delete the `api` ACM certificate.
+- Terminate the Beanstalk environment and its load balancer; delete the `api` ACM certificate,
+  and only then the `_053a562c...api` validation CNAME (deleting it first breaks certificate renewal).
 - Consider a 1-year reservation for the instance.
 - Deploy flow becomes: build and push images, then on the box `docker compose pull && docker compose up -d`.
   The old `npm run deploy` (Beanstalk) no longer applies.
