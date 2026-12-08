@@ -11,7 +11,6 @@
 {
 	cert_issuer acme {
 		dir {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
-		email {$ACME_EMAIL}
 		dns vercel {env.VERCEL_API_TOKEN}
 		# Without this, Let's Encrypt's secondary validators can read Vercel DNS before the
 		# new TXT record has reached every location and reject the challenge (seen in the
