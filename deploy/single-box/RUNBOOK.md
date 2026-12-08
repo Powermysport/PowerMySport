@@ -75,6 +75,8 @@ and give the instance a role with ECR pull rights.
 3. `NEXT_PUBLIC_*` values are baked into the images at build time. Changing one means
    rebuilding that app's image.
 
+**Changing the Caddyfile on the box:** it is bind-mounted as a single file, so replacing it (`install`, `mv`, `cp` over a new inode) leaves the container reading the OLD file and `caddy reload` silently does nothing. After editing, run `docker compose up -d --force-recreate --no-deps caddy` (certificates live in a volume and survive). Check with `docker compose exec caddy grep -c <new text> /etc/caddy/Caddyfile`.
+
 ## 5. Test BEFORE touching DNS
 
 ```sh
