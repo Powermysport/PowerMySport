@@ -16,12 +16,19 @@ browser / mobile app
 
 ## 2. DNS (zone hosted at Vercel DNS, nameservers ns1/ns2.vercel-dns.com)
 
-| Host                                      | Record                    | TTL    | Notes                     |
-| ----------------------------------------- | ------------------------- | ------ | ------------------------- |
-| `powermysport.com`                        | A, two Vercel IPs         | 1800 s | Vercel's automatic record |
-| `www`, `community`, `admin`, `client-uat` | A, two Vercel IPs each    | 1800 s | automatic records         |
-| `api`                                     | CNAME to the ALB DNS name | 60 s   | custom                    |
-| MX / TXT (mail)                           | at GoDaddy                | n/a    | do not touch              |
+| Host                                                   | Record                                       | TTL    | Notes                                                         |
+| ------------------------------------------------------ | -------------------------------------------- | ------ | ------------------------------------------------------------- |
+| `powermysport.com`                                     | ALIAS to `<hash>.vercel-dns-017.com`         | 1800 s | Vercel's automatic record                                     |
+| `*` (covers `www`, `community`, `admin`, `client-uat`) | ALIAS to `cname.vercel-dns-017.com`          | 1800 s | automatic record                                              |
+| `api`                                                  | CNAME to the ALB DNS name                    | 60 s   | custom                                                        |
+| `_053a562c...api`                                      | CNAME to `acm-validations.aws`               | 60 s   | validates the ALB certificate; keep until the cert is deleted |
+| `4him3cc2tx2d`                                         | CNAME to `googlehosted.com`                  | 60 s   | Google verification record (added 2026-12-06); do not touch   |
+| CAA (three records)                                    | `pki.goog`, `sectigo.com`, `letsencrypt.org` | 60 s   | Let's Encrypt is allowed, so Caddy can issue                  |
+| MX, SPF, DMARC, DKIM, autodiscover, `email`            | at secureserver.net (GoDaddy)                | 60 s   | do not touch                                                  |
+
+Read from the Vercel dashboard on 2026-12-09. The dashboard shows TTL 60 on the automatic
+ALIAS records, but the nameserver serves 1800 s for them (`nslookup -debug <host>
+ns1.vercel-dns.com`). Trust the nameserver, not the dashboard.
 
 Vercel's docs say automatic records cannot be removed but a custom record overrides them. The
 automatic records have a 30-minute TTL and cannot be lowered, so the apex, `www`, `community`
