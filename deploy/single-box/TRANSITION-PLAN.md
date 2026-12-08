@@ -155,13 +155,21 @@ Do not stop Beanstalk on a timer. Stop it only when it has stopped receiving tra
    switched off in this phase.
 2. Check Beanstalk's access log and ALB request count: it must be at or near zero, apart from
    health checks. Stragglers (old mobile builds, cached resolvers) mean wait longer.
-3. Set the environment's `MinSize` to 0 (`aws elasticbeanstalk update-environment
---environment-name powermysport-api-docker --option-settings
-Namespace=aws:autoscaling:asg,OptionName=MinSize,Value=0`; AWS documents this). The
-   environment, ALB and CNAME stay in place with no instance. If it refuses because of the
-   rolling-update setting `MinInstancesInService=1`, lower that first (unverified). Sockets
-   reconnect on their own. Any request still reaching the ALB now gets a 503, which is why
-   step 2 comes first.
+3. Scale Beanstalk to zero. Verified 2026-12-09: `MaxSize=0` is rejected (it derives a rolling batch of 0),
+   and `MinSize=0` alone is rejected for the same reason. What works is `MinSize=0` together with an
+   explicit `MaxBatchSize=1`:
+
+   ```sh
+   aws elasticbeanstalk update-environment --environment-name powermysport-api-docker --region ap-south-1 \
+     --option-settings Namespace=aws:autoscaling:asg,OptionName=MinSize,Value=0 \
+     Namespace=aws:autoscaling:updatepolicy:rollingupdate,OptionName=MaxBatchSize,Value=1
+   ```
+
+   The group's desired capacity drops to 0 and the instance terminates in about two minutes.
+   `MinInstancesInService=1` did not block it. The environment, ALB and `api` record stay in
+   place; any request still reaching the ALB gets a 503, which is why step 2 comes first.
+   Rollback: set `MinSize` back to 1 (Beanstalk starts a new instance).
+
 4. Recreate the new server container with the jobs switch on. A gap of a few minutes with no
    jobs is harmless (everything is database-backed and catches up); overlap is not.
 5. Rollback from here: set `MinSize` back to 1, jobs switch off on the new box, point `api`
