@@ -1,0 +1,61 @@
+# Caddy terminates HTTPS and routes by host. Container names (client, admin, community, server)
+# resolve on the compose network.
+#
+# Certificates use the DNS-01 challenge through the Vercel DNS plugin (see Dockerfile.caddy), so
+# they are issued BEFORE DNS points at this box and nobody sees a TLS error at cutover.
+#   VERCEL_API_TOKEN: short-lived Vercel token. Delete it after cutover, then remove the
+#                     `acme_dns` line and reload; renewals then use HTTP-01.
+#   ACME_CA:          leave unset for Let's Encrypt production. For the first dry run set it to
+#                     https://acme-staging-v02.api.letsencrypt.org/directory (staging
+#                     certificates are not trusted by browsers; unset it for the real ones).
+{
+	email {$ACME_EMAIL}
+	acme_ca {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	acme_dns vercel {env.VERCEL_API_TOKEN}
+}
+
+# www always redirects to the apex (the apex is the canonical host).
+www.powermysport.com {
+	redir https://powermysport.com{uri} 308
+}
+
+# Main site. /community is served by the community app directly, so the client's
+# Vercel-era rewrite to community.powermysport.com is never reached.
+# lb_try_duration holds a request for up to 5s while a container restarts (a deploy) instead of
+# returning an error. The default is 0, meaning no retry.
+powermysport.com {
+	encode zstd gzip
+	handle /community* {
+		reverse_proxy community:3002 {
+			lb_try_duration 5s
+		}
+	}
+	handle {
+		reverse_proxy client:3000 {
+			lb_try_duration 5s
+		}
+	}
+}
+
+# Kept as its own host: it was the rewrite target on Vercel, and keeps rollback simple.
+community.powermysport.com {
+	encode zstd gzip
+	reverse_proxy community:3002 {
+		lb_try_duration 5s
+	}
+}
+
+admin.powermysport.com {
+	encode zstd gzip
+	reverse_proxy admin:3001 {
+		lb_try_duration 5s
+	}
+}
+
+# API + Socket.IO (WebSocket upgrades pass through reverse_proxy automatically).
+# The server uses `trust proxy 1`, which matches exactly this one proxy hop.
+api.powermysport.com {
+	reverse_proxy server:8080 {
+		lb_try_duration 5s
+	}
+}

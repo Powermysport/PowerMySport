@@ -1,0 +1,14 @@
+# Caddy with the Vercel DNS provider, so certificates can be issued with the DNS-01 challenge
+# (works before DNS points at this server). Build for arm64 with the rest of the images:
+#   docker compose build caddy
+#
+# Pin the plugin after the first good build: pass VERCEL_DNS_REF=<commit> (the plugin has no
+# releases). After cutover the plugin is no longer needed, but keeping this image is harmless.
+ARG CADDY_VERSION=2
+
+FROM caddy:${CADDY_VERSION}-builder AS builder
+ARG VERCEL_DNS_REF=
+RUN xcaddy build --with github.com/caddy-dns/vercel${VERCEL_DNS_REF:+@$VERCEL_DNS_REF}
+
+FROM caddy:${CADDY_VERSION}-alpine
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy

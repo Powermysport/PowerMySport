@@ -1,0 +1,157 @@
+# Single-instance stack: Caddy + server + client + admin + community.
+# Run from this folder:  docker compose up -d
+# Memory limits and Node heap caps come from the 2026-12 load test (peaks: server ~570 MB,
+# client ~350, community ~310, admin ~230). They are starting points; tune after a week.
+name: pms
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-next-build-args: &next-build-args
+  NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+  NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL}
+  NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL}
+  NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+  NEXT_PUBLIC_MAIN_APP_URL: ${NEXT_PUBLIC_MAIN_APP_URL}
+  NEXT_PUBLIC_COMMUNITY_APP_URL: ${NEXT_PUBLIC_COMMUNITY_APP_URL}
+  NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY}
+  NEXT_PUBLIC_CHAT_BUCKET_DOMAIN: ${NEXT_PUBLIC_CHAT_BUCKET_DOMAIN}
+  NEXT_PUBLIC_SHOP_IS_LIVE: ${NEXT_PUBLIC_SHOP_IS_LIVE}
+  NEXT_PUBLIC_BOOKING_IS_LIVE: ${NEXT_PUBLIC_BOOKING_IS_LIVE}
+  NEXT_PUBLIC_BOOKING_CATEGORIES_IS_LIVE: ${NEXT_PUBLIC_BOOKING_CATEGORIES_IS_LIVE}
+  NEXT_PUBLIC_EXPERTS_IS_LIVE: ${NEXT_PUBLIC_EXPERTS_IS_LIVE}
+  NEXT_PUBLIC_COMMUNITY_IS_LIVE: ${NEXT_PUBLIC_COMMUNITY_IS_LIVE}
+
+x-next: &next
+  platform: linux/arm64
+  restart: unless-stopped
+  logging: *logging
+
+services:
+  caddy:
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
+    image: ${REGISTRY:-local}/pms-caddy:${TAG:-latest}
+    platform: linux/arm64
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL}
+      ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      VERCEL_API_TOKEN: ${VERCEL_API_TOKEN:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - server
+      - client
+      - admin
+      - community
+    mem_limit: 128m
+    logging: *logging
+
+  server:
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile
+    image: ${REGISTRY:-local}/pms-server:${TAG:-latest}
+    platform: linux/arm64
+    restart: unless-stopped
+    env_file: ./env/server.env
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      NODE_OPTIONS: --max-old-space-size=450
+    expose:
+      - "8080"
+    mem_limit: 700m
+    logging: *logging
+
+  client:
+    <<: *next
+    build:
+      context: ../..
+      dockerfile: deploy/single-box/Dockerfile.next
+      args:
+        <<: *next-build-args
+        APP: client
+    image: ${REGISTRY:-local}/pms-client:${TAG:-latest}
+    env_file:
+      - path: ./env/client.env
+        required: false
+    environment:
+      PORT: "3000"
+      NODE_OPTIONS: --max-old-space-size=400
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    mem_limit: 600m
+
+  admin:
+    <<: *next
+    build:
+      context: ../..
+      dockerfile: deploy/single-box/Dockerfile.next
+      args:
+        <<: *next-build-args
+        APP: admin
+    image: ${REGISTRY:-local}/pms-admin:${TAG:-latest}
+    env_file:
+      - path: ./env/admin.env
+        required: false
+    environment:
+      PORT: "3001"
+      NODE_OPTIONS: --max-old-space-size=220
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/admin/login >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    mem_limit: 400m
+
+  community:
+    <<: *next
+    build:
+      context: ../..
+      dockerfile: deploy/single-box/Dockerfile.next
+      args:
+        <<: *next-build-args
+        APP: community
+    image: ${REGISTRY:-local}/pms-community:${TAG:-latest}
+    env_file:
+      - path: ./env/community.env
+        required: false
+    environment:
+      PORT: "3002"
+      NODE_OPTIONS: --max-old-space-size=320
+    expose:
+      - "3002"
+    healthcheck:
+      # The app uses basePath /community, so "/" is a 404.
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3002/community >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    mem_limit: 500m
+
+volumes:
+  caddy_data:
+  caddy_config:

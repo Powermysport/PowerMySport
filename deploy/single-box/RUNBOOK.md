@@ -1,0 +1,152 @@
+# Single-box deployment and DNS cutover (DNS stays at Vercel)
+
+**Status: nothing here has been run.** No AWS resource exists yet and no DNS record has been
+changed. This runbook is the plan; each section says who does what.
+
+| File                 | Purpose                                                               |
+| -------------------- | --------------------------------------------------------------------- |
+| `Dockerfile.next`    | One production image per Next.js app (`APP=client\|admin\|community`) |
+| `docker-compose.yml` | Caddy + server + client + admin + community, with memory limits       |
+| `Caddyfile`          | HTTPS and host routing for the five hostnames                         |
+| `env.example`        | Variable NAMES only; copy to `.env` and `env/*.env` and fill in       |
+| `TRANSITION-PLAN.md` | The phased order of work, go/no-go checks and rollback for each step  |
+
+Sizing source: the December 2026 load test. Four apps peaked near 1.04 GB together
+(worst single-app peaks add to about 1.5 GB). Target instance: **t4g.medium** (arm64, 4 GB).
+
+## 1. Instance (you, in the AWS console or CLI)
+
+- Region `ap-south-1`, Amazon Linux 2023 **arm64**, `t4g.medium`, **30 GB gp3**.
+- Allocate an **Elastic IP** and attach it. Everything below refers to it as `<EIP>`.
+- Security group: 80 and 443 open to the world; 22 only from your own IP. Require IMDSv2.
+- Add a 2 GB swap file as a safety net:
+  ```sh
+  sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+  sudo mkswap /swapfile && sudo swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+  ```
+- Install Docker and the compose plugin:
+  ```sh
+  sudo dnf install -y docker && sudo systemctl enable --now docker
+  sudo usermod -aG docker ec2-user
+  sudo mkdir -p /usr/local/lib/docker/cli-plugins
+  sudo curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64 \
+    -o /usr/local/lib/docker/cli-plugins/docker-compose
+  sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+  ```
+
+## 2. MongoDB Atlas (you) — do this BEFORE starting the server
+
+Add `<EIP>` to Atlas **Network Access**. Without it the server cannot connect and every
+API call fails. Remove the old Beanstalk addresses only after the cutover is stable.
+
+## 3. Build arm64 images (CI or any arm64 machine, not the 4 GB box)
+
+A Next.js production build needs 2 GB or more, so do not build on the instance.
+
+```sh
+# in deploy/single-box, with .env filled in and REGISTRY/TAG set
+docker compose build      # builds server, client, admin, community and caddy for linux/arm64
+docker compose push       # pushes to REGISTRY (an ECR registry in ap-south-1)
+```
+
+On an x86 machine this needs `docker buildx` with QEMU and is slow; a GitHub Actions
+`ubuntu-24.04-arm` runner is the easy route. Create one ECR repository per image
+(`pms-server`, `pms-client`, `pms-admin`, `pms-community`) and give the instance a role
+with ECR pull rights. Check that native packages (for example `sharp`) install on arm64;
+if one does not, use `t3a.medium` (x86) and drop the `platform:` lines.
+
+## 4. Configure (you, on the instance)
+
+1. Copy `env.example` into `.env` and `env/server.env`, `env/client.env` and fill in values.
+   Take them from the Vercel projects and the Beanstalk environment. Never commit them.
+2. Certificates use the DNS-01 challenge through the Vercel DNS plugin, so Caddy gets real
+   certificates before DNS moves. This needs a custom Caddy image and `VERCEL_API_TOKEN` (a
+   token scoped to the DNS zone). See `TRANSITION-PLAN.md` Phase 0 steps 6 and 7. Set
+   `REDIS_ENABLED=false` and leave `REDIS_URL` out: prod does not use Redis.
+3. `NEXT_PUBLIC_*` values are baked into the images at build time. Changing one means
+   rebuilding that app's image.
+
+## 5. Test BEFORE touching DNS
+
+```sh
+docker compose pull && docker compose up -d
+docker compose ps                     # every service should be healthy
+# From your own machine, force each hostname to the new box. No -k: the certificates are
+# real (DNS-01), so a clean response proves TLS works before any visitor is sent here.
+curl -sI --resolve powermysport.com:443:<EIP>           https://powermysport.com/about
+curl -sI --resolve powermysport.com:443:<EIP>           https://powermysport.com/community
+curl -sI --resolve www.powermysport.com:443:<EIP>       https://www.powermysport.com/about   # 308 to apex
+curl -sI --resolve community.powermysport.com:443:<EIP> https://community.powermysport.com/community
+curl -sI --resolve admin.powermysport.com:443:<EIP>     https://admin.powermysport.com/admin/login
+curl -s  --resolve api.powermysport.com:443:<EIP>       https://api.powermysport.com/api/health
+```
+
+Also check `/_next/image` works (image optimisation), a page that calls the API, and a
+Socket.IO connection from the community app. Do not point DNS yet.
+
+## 6. DNS cutover (you, in Vercel DNS)
+
+DNS lives at `ns1.vercel-dns.com` / `ns2.vercel-dns.com`, so the records are edited in
+Vercel: **Domains → powermysport.com → DNS Records**. **Do not touch the Domains list of
+the Vercel projects yet**; that is the dialog that flipped the apex on 2026-11-03.
+
+Values seen in public DNS on 2026-12-06, **save them first** for rollback:
+
+| Host                       | Current                                                                   | Change to                                |
+| -------------------------- | ------------------------------------------------------------------------- | ---------------------------------------- |
+| `powermysport.com`         | A `64.29.17.1`, `64.29.17.65` (Vercel)                                    | A `<EIP>`                                |
+| `www`                      | A `64.29.17.1`, `64.29.17.65` (Vercel)                                    | A `<EIP>` (Caddy redirects to apex, 308) |
+| `community`                | A `216.198.79.1`, `64.29.17.1` (Vercel)                                   | A `<EIP>`                                |
+| `admin`                    | A `216.198.79.1`, `64.29.17.1` (Vercel)                                   | A `<EIP>`                                |
+| `api`                      | CNAME `awseb--awseb-2yewg44gipex-1524660001.ap-south-1.elb.amazonaws.com` | A `<EIP>`                                |
+| `client-uat`               | Vercel                                                                    | **leave alone**                          |
+| MX / TXT (mail at GoDaddy) | —                                                                         | **leave alone**                          |
+
+Steps:
+
+1. TTLs (measured 2026-12-08): `api` is 60 s; the automatic apex, `www`, `community` and
+   `admin` records are 1800 s and cannot be edited, only overridden by a custom record. Save the
+   exact current answers first with `nslookup -debug <host> ns1.vercel-dns.com` (the table above
+   is from public resolvers and Vercel rotates addresses).
+2. Confirm all five certificates were already issued (`docker compose logs caddy`).
+3. Change records in this order, verifying each before the next:
+   `admin` → `community` → `api` → `powermysport.com` + `www`.
+4. After each change, wait for it to resolve (`nslookup <host> 8.8.8.8`), then
+   `curl -sI https://<host>/` and confirm a real certificate and the right app.
+5. Do the apex and `www` last and at a quiet hour. Certificates already exist (DNS-01), so a
+   visitor whose resolver sees the new IP early gets a valid certificate, not a TLS error.
+6. A custom `A` record for the apex in Vercel DNS should override the project's default.
+   Confirm with `nslookup powermysport.com 8.8.8.8` right after saving.
+
+## 7. Verify
+
+```sh
+curl -sI https://powermysport.com/about        # 200, served by the box
+curl -sI https://www.powermysport.com/about    # 308 -> https://powermysport.com/about
+curl -s  https://api.powermysport.com/api/health
+```
+
+Also test: a login, a PhonePe test payment, an email, an image upload, and the admin panel.
+
+## 8. Rollback
+
+Set the records back to the values saved in section 6 (or delete the records you added if
+Vercel's defaults were automatic). Nothing else was deleted, so Vercel and Beanstalk are
+still serving the old stack.
+
+## 9. After about a week of stable traffic
+
+- Remove the domains from the Vercel projects (mind the Add Domains dialog trap: set the
+  redirect first, never press Enter in the field, and check `curl -sI https://powermysport.com/about` after).
+- Terminate the Beanstalk environment and its load balancer; delete the `api` ACM certificate.
+- Consider a 1-year reservation for the instance.
+- Deploy flow becomes: build and push images, then on the box `docker compose pull && docker compose up -d`.
+  The old `npm run deploy` (Beanstalk) no longer applies.
+
+## 10. Not verified (check before cutover)
+
+- Redis: confirmed not used in production, and the load test ran without it.
+- Whether S3 access should move from access keys to an instance role.
+- ISR cache lives on the container disk and is lost on redeploy; pages rebuild on demand.
+- Socket.IO behaviour through Caddy under real traffic, and PhonePe callback reachability.

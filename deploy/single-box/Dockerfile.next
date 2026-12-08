@@ -1,0 +1,71 @@
+# One production image per Next.js app (APP = client | admin | community).
+#
+# Build context MUST be the monorepo root (the apps are npm workspaces and share packages/):
+#   docker buildx build --platform linux/arm64 -f deploy/single-box/Dockerfile.next \
+#     --build-arg APP=client -t pms-client .
+#
+# Runs `next start` — the same mode the memory test measured. No `output: "standalone"`
+# is needed, so next.config.ts stays untouched and Vercel builds are unaffected.
+# The root .dockerignore already keeps every .env* file out of the build context, so
+# secrets are never baked in; NEXT_PUBLIC_* values come in as build args instead.
+
+FROM node:20-alpine AS build
+ARG APP
+RUN apk add --no-cache libc6-compat
+WORKDIR /app
+
+# Manifests first, so the dependency layer is cached until a package.json changes.
+COPY package.json package-lock.json ./
+COPY packages ./packages
+COPY admin/package.json ./admin/package.json
+COPY client/package.json ./client/package.json
+COPY community/package.json ./community/package.json
+RUN npm ci --workspace=${APP}
+
+COPY ${APP} ./${APP}
+
+# NEXT_PUBLIC_* are inlined into the bundle at build time. Unused ones are harmless.
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_SERVER_URL
+ARG NEXT_PUBLIC_SOCKET_URL
+ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_MAIN_APP_URL
+ARG NEXT_PUBLIC_COMMUNITY_APP_URL
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID
+ARG NEXT_PUBLIC_VAPID_PUBLIC_KEY
+ARG NEXT_PUBLIC_CHAT_BUCKET_DOMAIN
+ARG NEXT_PUBLIC_SHOP_IS_LIVE
+ARG NEXT_PUBLIC_BOOKING_IS_LIVE
+ARG NEXT_PUBLIC_BOOKING_CATEGORIES_IS_LIVE
+ARG NEXT_PUBLIC_EXPERTS_IS_LIVE
+ARG NEXT_PUBLIC_COMMUNITY_IS_LIVE
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+    NEXT_PUBLIC_SERVER_URL=${NEXT_PUBLIC_SERVER_URL} \
+    NEXT_PUBLIC_SOCKET_URL=${NEXT_PUBLIC_SOCKET_URL} \
+    NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
+    NEXT_PUBLIC_MAIN_APP_URL=${NEXT_PUBLIC_MAIN_APP_URL} \
+    NEXT_PUBLIC_COMMUNITY_APP_URL=${NEXT_PUBLIC_COMMUNITY_APP_URL} \
+    NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID} \
+    NEXT_PUBLIC_VAPID_PUBLIC_KEY=${NEXT_PUBLIC_VAPID_PUBLIC_KEY} \
+    NEXT_PUBLIC_CHAT_BUCKET_DOMAIN=${NEXT_PUBLIC_CHAT_BUCKET_DOMAIN} \
+    NEXT_PUBLIC_SHOP_IS_LIVE=${NEXT_PUBLIC_SHOP_IS_LIVE} \
+    NEXT_PUBLIC_BOOKING_IS_LIVE=${NEXT_PUBLIC_BOOKING_IS_LIVE} \
+    NEXT_PUBLIC_BOOKING_CATEGORIES_IS_LIVE=${NEXT_PUBLIC_BOOKING_CATEGORIES_IS_LIVE} \
+    NEXT_PUBLIC_EXPERTS_IS_LIVE=${NEXT_PUBLIC_EXPERTS_IS_LIVE} \
+    NEXT_PUBLIC_COMMUNITY_IS_LIVE=${NEXT_PUBLIC_COMMUNITY_IS_LIVE} \
+    NEXT_TELEMETRY_DISABLED=1
+
+RUN npm run build --workspace=${APP}
+
+
+FROM node:20-alpine AS run
+ARG APP
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+RUN apk add --no-cache libc6-compat
+WORKDIR /app
+COPY --from=build /app /app
+WORKDIR /app/${APP}
+EXPOSE 3000
+# `next` is hoisted to the workspace root node_modules.
+CMD ["sh", "-c", "exec node /app/node_modules/next/dist/bin/next start -p ${PORT:-3000}"]

@@ -1,0 +1,3 @@
+# Real configuration and secrets stay on the box / in your password manager.
+.env
+env/*.env
