@@ -27,7 +27,6 @@ x-next-build-args: &next-build-args
   NEXT_PUBLIC_COMMUNITY_IS_LIVE: ${NEXT_PUBLIC_COMMUNITY_IS_LIVE}
 
 x-next: &next
-  platform: linux/arm64
   restart: unless-stopped
   logging: *logging
 
@@ -37,7 +36,6 @@ services:
       context: .
       dockerfile: Dockerfile.caddy
     image: ${REGISTRY:-local}/pms-caddy:${TAG:-latest}
-    platform: linux/arm64
     restart: unless-stopped
     ports:
       - "80:80"
@@ -64,7 +62,6 @@ services:
       context: ../..
       dockerfile: server/Dockerfile
     image: ${REGISTRY:-local}/pms-server:${TAG:-latest}
-    platform: linux/arm64
     restart: unless-stopped
     env_file: ./env/server.env
     environment:

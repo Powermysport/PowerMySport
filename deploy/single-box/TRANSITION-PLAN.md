@@ -59,13 +59,14 @@ so anything the new API queues is delivered by Beanstalk's worker, which is stil
    permission), so copy `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` into the new server
    env. Moving to an instance role is optional and can wait. Also check Atlas Network Access:
    if it is open to all addresses the new IP needs no entry, otherwise add it in Phase 1.
-4. Create the four ECR repositories and a CI job that builds arm64 images (`ubuntu-24.04-arm`
-   runner). Confirm `sharp` and other native packages install on arm64.
+4. Create the five ECR repositories (server, client, admin, community, caddy). Images are
+   x86_64 and build natively on your own PC (Docker Desktop with at least 4 GB of memory);
+   CI is optional.
 5. Make sure the new server gets the same secrets as Beanstalk (JWT, encryption keys,
    `REVALIDATE_SECRET`, PhonePe, mail), or every user is logged out at the flip.
-6. Build a Caddy image with the Vercel DNS plugin: `GOOS=linux GOARCH=arm64 xcaddy build
+6. Build a Caddy image with the Vercel DNS plugin: `xcaddy build
 --with github.com/caddy-dns/vercel`, or the `caddy:<version>-builder` Docker pattern with
-   `docker buildx build --platform linux/arm64`. What the docs showed:
+   `docker buildx build`. What the docs showed:
    - The plugin is small and unreleased (3 commits, no releases) and its README has a
      copy-paste error (`YOUR_HETZNER_...`; use a Vercel token variable). Pin the commit.
    - Vercel documents no DNS-only or per-team token scope, so treat the token as account-wide.
@@ -93,7 +94,7 @@ https://acme-staging-v02.api.letsencrypt.org/directory`) in Phase 2, then produc
 
 ## Phase 1: Build the box
 
-1. Launch `t4g.medium`, 30 GB gp3, Amazon Linux 2023 arm64, IMDSv2, security group 80/443 open,
+1. Launch `t3a.medium`, 30 GB gp3, Amazon Linux 2023 x86_64, IMDSv2, security group 80/443 open,
    22 from your IP only. Attach an Elastic IP.
 2. Swap file, Docker, compose plugin, ECR pull role (RUNBOOK section 1).
 3. Add the Elastic IP to Atlas Network Access. Keep the Beanstalk addresses.
@@ -114,7 +115,7 @@ https://acme-staging-v02.api.letsencrypt.org/directory`) in Phase 2, then produc
    (`docker stats`) and restarts. This answers the CPU question.
 
 **Go/no-go:** all five real certificates issued, no restarts, memory within limits. CPU is not
-expected to matter: production averages about 3 percent on a t3.nano. T4g launches in
+expected to matter: production averages about 3 percent on a t3.nano. T3a launches in
 unlimited mode, so it never throttles; sustained use above the 20 percent per-vCPU baseline is
 billed as surplus credits, so check that `CPUSurplusCreditsCharged` stays near 0.
 

@@ -12,11 +12,11 @@ changed. This runbook is the plan; each section says who does what.
 | `TRANSITION-PLAN.md` | The phased order of work, go/no-go checks and rollback for each step  |
 
 Sizing source: the December 2026 load test. Four apps peaked near 1.04 GB together
-(worst single-app peaks add to about 1.5 GB). Target instance: **t4g.medium** (arm64, 4 GB).
+(worst single-app peaks add to about 1.5 GB). Target instance: **t3a.medium** (x86_64, 4 GB; about $1.60 a month more than the arm64 `t4g.medium`, chosen because it builds natively on a normal PC, matches today's x86 Beanstalk, and avoids arm64 package risk).
 
 ## 1. Instance (you, in the AWS console or CLI)
 
-- Region `ap-south-1`, Amazon Linux 2023 **arm64**, `t4g.medium`, **30 GB gp3**.
+- Region `ap-south-1`, Amazon Linux 2023 **x86_64**, `t3a.medium`, **30 GB gp3**.
 - Allocate an **Elastic IP** and attach it. Everything below refers to it as `<EIP>`.
 - Security group: 80 and 443 open to the world; 22 only from your own IP. Require IMDSv2.
 - Add a 2 GB swap file as a safety net:
@@ -30,7 +30,7 @@ Sizing source: the December 2026 load test. Four apps peaked near 1.04 GB togeth
   sudo dnf install -y docker && sudo systemctl enable --now docker
   sudo usermod -aG docker ec2-user
   sudo mkdir -p /usr/local/lib/docker/cli-plugins
-  sudo curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64 \
+  sudo curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 \
     -o /usr/local/lib/docker/cli-plugins/docker-compose
   sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
   ```
@@ -40,21 +40,29 @@ Sizing source: the December 2026 load test. Four apps peaked near 1.04 GB togeth
 Add `<EIP>` to Atlas **Network Access**. Without it the server cannot connect and every
 API call fails. Remove the old Beanstalk addresses only after the cutover is stable.
 
-## 3. Build arm64 images (CI or any arm64 machine, not the 4 GB box)
+## 3. Build x86_64 images (your own PC or CI, not the 4 GB box)
 
 A Next.js production build needs 2 GB or more, so do not build on the instance.
 
 ```sh
 # in deploy/single-box, with .env filled in and REGISTRY/TAG set
-docker compose build      # builds server, client, admin, community and caddy for linux/arm64
+docker compose build      # builds server, client, admin, community and caddy for the host (x86_64)
 docker compose push       # pushes to REGISTRY (an ECR registry in ap-south-1)
 ```
 
-On an x86 machine this needs `docker buildx` with QEMU and is slow; a GitHub Actions
-`ubuntu-24.04-arm` runner is the easy route. Create one ECR repository per image
-(`pms-server`, `pms-client`, `pms-admin`, `pms-community`) and give the instance a role
-with ECR pull rights. Check that native packages (for example `sharp`) install on arm64;
-if one does not, use `t3a.medium` (x86) and drop the `platform:` lines.
+To build one Next.js image from the repo root with real public values, use the helper. It passes
+only the `NEXT_PUBLIC_*` names that `Dockerfile.next` declares, so secrets in the same file never
+enter the image. `vercel env pull` produces a suitable file per project:
+
+```sh
+deploy/single-box/build-next.sh client client/.env.production.local
+deploy/single-box/build-next.sh admin  path/to/admin.env
+```
+
+An x86 PC builds natively (no emulation), so it is fast; give Docker Desktop at least 4 GB of
+memory for the Next.js builds. A standard GitHub Actions runner works too. Create one ECR
+repository per image (`pms-server`, `pms-client`, `pms-admin`, `pms-community`, `pms-caddy`)
+and give the instance a role with ECR pull rights.
 
 ## 4. Configure (you, on the instance)
 

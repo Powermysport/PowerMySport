@@ -1,7 +1,7 @@
 # One production image per Next.js app (APP = client | admin | community).
 #
 # Build context MUST be the monorepo root (the apps are npm workspaces and share packages/):
-#   docker buildx build --platform linux/arm64 -f deploy/single-box/Dockerfile.next \
+#   docker buildx build --platform linux/amd64 -f deploy/single-box/Dockerfile.next \
 #     --build-arg APP=client -t pms-client .
 #
 # Runs `next start` — the same mode the memory test measured. No `output: "standalone"`
@@ -9,7 +9,7 @@
 # The root .dockerignore already keeps every .env* file out of the build context, so
 # secrets are never baked in; NEXT_PUBLIC_* values come in as build args instead.
 
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 ARG APP
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
@@ -20,7 +20,7 @@ COPY packages ./packages
 COPY admin/package.json ./admin/package.json
 COPY client/package.json ./client/package.json
 COPY community/package.json ./community/package.json
-RUN npm ci --workspace=${APP}
+RUN npm ci --workspace=${APP} --ignore-scripts
 
 COPY ${APP} ./${APP}
 
@@ -55,10 +55,12 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_PUBLIC_COMMUNITY_IS_LIVE=${NEXT_PUBLIC_COMMUNITY_IS_LIVE} \
     NEXT_TELEMETRY_DISABLED=1
 
+# shared-types ships compiled output (dist/ is dockerignored), so build it first.
+RUN npm run build --workspace=@powermysport/shared-types
 RUN npm run build --workspace=${APP}
 
 
-FROM node:20-alpine AS run
+FROM node:22-alpine AS run
 ARG APP
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
