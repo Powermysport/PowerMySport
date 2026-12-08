@@ -30,6 +30,7 @@ import { initializeOpportunityDiscoveryScheduler } from "./utils/opportunityDisc
 import { initializeScheduledJobs } from "./utils/scheduledJobs";
 import { startLogDigest, stopLogDigest } from "./utils/logDigest";
 import { bootFact, bootReady, bootWarn } from "./utils/boot";
+import { backgroundJobsEnabled } from "./utils/backgroundJobs";
 import { log as __rootLog } from "./utils/logger";
 import { bookingMessageRoute } from "./shared/services/WhatsAppNotificationService";
 const log = __rootLog.child("server");
@@ -169,6 +170,14 @@ const startServer = async () => {
         // Guard: only start background jobs once, even if retried ports.
         if (!jobsStarted) {
           jobsStarted = true;
+
+          // BACKGROUND_JOBS=off: serve requests only. Used while a second copy shares the
+          // database with the host that still runs the jobs, so nothing runs twice.
+          if (!backgroundJobsEnabled()) {
+            bootFact("jobs", "OFF (BACKGROUND_JOBS=off), serving requests only");
+            bootReady();
+            return;
+          }
 
           // Scheduled cleanup jobs (moved from app.ts to here so they only
           // run after the server is confirmed listening).
