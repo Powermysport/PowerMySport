@@ -19,8 +19,14 @@
 	}
 }
 
+# Vercel sent HSTS on every frontend host; keep it so browsers that already pinned HTTPS see no change.
+(hsts) {
+	header Strict-Transport-Security "max-age=63072000"
+}
+
 # www always redirects to the apex (the apex is the canonical host).
 www.powermysport.com {
+	import hsts
 	redir https://powermysport.com{uri} 308
 }
 
@@ -30,6 +36,7 @@ www.powermysport.com {
 # returning an error. The default is 0, meaning no retry.
 powermysport.com {
 	encode zstd gzip
+	import hsts
 	handle /community* {
 		reverse_proxy community:3002 {
 			lb_try_duration 5s
@@ -45,6 +52,7 @@ powermysport.com {
 # Kept as its own host: it was the rewrite target on Vercel, and keeps rollback simple.
 community.powermysport.com {
 	encode zstd gzip
+	import hsts
 	reverse_proxy community:3002 {
 		lb_try_duration 5s
 	}
@@ -52,6 +60,7 @@ community.powermysport.com {
 
 admin.powermysport.com {
 	encode zstd gzip
+	import hsts
 	reverse_proxy admin:3001 {
 		lb_try_duration 5s
 	}
