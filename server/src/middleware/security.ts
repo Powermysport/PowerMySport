@@ -90,6 +90,27 @@ export const robotsTagMiddleware = (_req: Request, res: Response, next: NextFunc
  * "amnesia scaling" — each EB instance had its own counter, so the ALB
  * routing a user to a different instance would reset their rate-limit window.
  */
+/**
+ * True when `ip` is in the comma-separated `skipList` (API_RATE_LIMIT_SKIP_IPS).
+ *
+ * The Next.js apps call this API at its public URL from the same machine, so all of their
+ * server-side calls arrive from that machine's own IP and would share one counter, throttling page
+ * renders for every visitor at once. Listing that IP here keeps the limiter for real visitors only.
+ * Exact match only (no ranges); an IPv4-mapped IPv6 address is compared as plain IPv4.
+ */
+export const isRateLimitExempt = (
+  ip: string | undefined,
+  skipList: string | undefined
+): boolean => {
+  if (!ip || ip === "unknown" || !skipList) return false;
+  const normalised = ip.startsWith("::ffff:") ? ip.slice("::ffff:".length) : ip;
+  return skipList
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .includes(normalised);
+};
+
 export const apiRateLimitMiddleware = (req: Request, res: Response, next: NextFunction): void => {
   if (req.path === "/api/health") {
     next();
@@ -109,6 +130,12 @@ export const apiRateLimitMiddleware = (req: Request, res: Response, next: NextFu
 
   // req.ip is now the real user IP because app.set("trust proxy", 1) is set in app.ts
   const ip = req.ip || "unknown";
+
+  if (isRateLimitExempt(ip, process.env.API_RATE_LIMIT_SKIP_IPS)) {
+    next();
+    return;
+  }
+
   const key = `rl:${ip}`;
 
   redis
