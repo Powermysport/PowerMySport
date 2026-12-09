@@ -19,11 +19,11 @@ Two rules, and every step below follows from them:
 
 What this plan cannot honestly promise as literally zero, and how each is handled:
 
-| Residual effect                                                                                | Who sees it                             | Handling                                                                                                                                           |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Realtime chat or notifications between a user on the old API and a user on the new one         | Only users online during the TTL window | No Redis adapter exists, so the two servers are separate islands. Keep TTL at 60 seconds so the window is minutes. Socket.IO reconnects by itself. |
-| A page loaded from Vercel then navigating after the flip asks the new box for old build chunks | Only users mid-session at the flip      | Next falls back to a full page load when a chunk fails, so it reads as one reload, not an error. Optional hardening in Phase 0 step 8.             |
-| Future deploys (`docker compose up -d`) restart a container for a few seconds                  | Visitors during a deploy                | Not part of this transition. `lb_try_duration` in Caddy (Phase 0 step 7) holds requests through a restart, so it is near zero.                     |
+| Residual effect                                                                                | Who sees it                             | Handling                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Realtime chat or notifications between a user on the old API and a user on the new one         | Only users online during the TTL window | No Redis adapter exists, so the two servers are separate islands. Keep TTL at 60 seconds so the window is minutes. Socket.IO reconnects by itself.                                          |
+| A page loaded from Vercel then navigating after the flip asks the new box for old build chunks | Only users mid-session at the flip      | Next falls back to a full page load when a chunk fails, so it reads as one reload, not an error. Optional hardening in Phase 0 step 8.                                                      |
+| Future deploys (`docker compose up -d`) restart a container for a few seconds                  | Visitors during a deploy                | Not part of this transition. `lb_try_duration` in Caddy (Phase 0 step 7) retries for up to 5 s, which covers most of a restart; measured later, a server restart dropped about one request. |
 
 ## Facts that shaped this version
 

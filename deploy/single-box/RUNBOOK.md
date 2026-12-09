@@ -176,8 +176,12 @@ tag, so the other containers are not touched. Use a new tag every time (a date o
    - `docker compose ps` should show it healthy.
 4. Roll back by setting the tag back and running `docker compose up -d <service>`.
 
-Never `docker compose down`, and do not restart every service for a one-app change. Caddy holds
-requests up to 5 s while a container restarts. Avoid restarting the server right at a job tick (`*/5`, hourly).
+Never `docker compose down`, and do not restart every service for a one-app change. Restarting
+the server briefly drops API requests: Caddy retries a failed connection for up to 5 s
+(`lb_try_duration`), which covers most but not all of the few seconds the app needs to boot. Measured
+2026-12-10: across one server restart, one API request failed with "connection refused" (a page
+render's server-side call). Web pages are not affected the same way, since those containers are not
+restarted for a server deploy. Deploy at a quiet hour and avoid a job tick (`*/5`, hourly).
 
 ## 12. Redis (bundled container)
 

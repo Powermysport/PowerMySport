@@ -26,8 +26,9 @@ www.powermysport.com {
 
 # Main site. /community is served by the community app directly, so the client's
 # Vercel-era rewrite to community.powermysport.com is never reached.
-# lb_try_duration holds a request for up to 5s while a container restarts (a deploy) instead of
-# returning an error. The default is 0, meaning no retry.
+# lb_try_duration retries a failed connection for up to 5s while a container restarts (a deploy)
+# instead of returning an error at once. The default is 0, meaning no retry. It covers most, not all,
+# of a server boot: a request can still fail if the app takes longer than that to start.
 powermysport.com {
 	encode zstd gzip
 	import hsts
