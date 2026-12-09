@@ -1,44 +1,53 @@
 import mongoose, { Document, Model, Schema } from "mongoose";
 
-export type NotificationType =
-  | "FRIEND_REQUEST"
-  | "FRIEND_REQUEST_ACCEPTED"
-  | "FRIEND_REQUEST_DECLINED"
-  | "FRIEND_REMOVED"
-  | "BOOKING_INVITATION"
-  | "BOOKING_CONFIRMED"
-  | "BOOKING_CANCELLED"
-  | "BOOKING_STATUS_UPDATED"
-  | "BOOKING_REMINDER"
-  | "SESSION_LINK_REQUIRED"
-  | "SESSION_MOM_ADDED"
-  | "SESSION_MOM_REMINDER"
-  | "INVITATION_EXPIRY"
-  | "PAYMENT_FAILED"
-  | "PAYMENT_CONFIRMED"
-  | "PAYMENT_REFUND"
-  | "PAYMENT_SPLIT_RECEIVED"
-  | "PAYOUT_PROCESSED"
-  | "REVIEW_POSTED"
-  | "REVIEW_RESPONSE"
-  | "REVIEW_REMINDER"
-  | "COACH_VERIFICATION_PENDING"
-  | "COACH_VERIFICATION_REVIEW"
-  | "COACH_VERIFICATION_VERIFIED"
-  | "COACH_VERIFICATION_REJECTED"
-  | "VENUE_APPROVAL_PENDING"
-  | "VENUE_APPROVAL_APPROVED"
-  | "VENUE_APPROVAL_REJECTED"
-  | "VENUE_MARKED_FOR_REVIEW"
-  | "ACADEMY_APPROVED"
-  | "ACADEMY_REJECTED"
-  | "DISPUTE_FILED"
-  | "DISPUTE_RESOLVED"
-  | "MESSAGE_RECEIVED"
-  | "PLAN_CHECKIN"
-  | "EXPERIENCE_NUDGE"
-  | "RANKING_DIGEST"
-  | "OPPORTUNITY_ALERT";
+/**
+ * The one list of notification types. The TypeScript type below and the Mongoose `enum` on the
+ * schema are both derived from it, so a type that type-checks can no longer fail validation at
+ * save time. (They used to be two hand-written lists that had drifted apart, so notifications of
+ * the session-link, session-notes and expert-payout kinds were silently never created.)
+ */
+export const NOTIFICATION_TYPES = [
+  "FRIEND_REQUEST",
+  "FRIEND_REQUEST_ACCEPTED",
+  "FRIEND_REQUEST_DECLINED",
+  "FRIEND_REMOVED",
+  "BOOKING_INVITATION",
+  "BOOKING_CONFIRMED",
+  "BOOKING_CANCELLED",
+  "BOOKING_STATUS_UPDATED",
+  "BOOKING_REMINDER",
+  "SESSION_LINK_REQUIRED",
+  "SESSION_MOM_ADDED",
+  "SESSION_MOM_REMINDER",
+  "INVITATION_EXPIRY",
+  "PAYMENT_FAILED",
+  "PAYMENT_CONFIRMED",
+  "PAYMENT_REFUND",
+  "PAYMENT_SPLIT_RECEIVED",
+  "PAYOUT_PROCESSED",
+  "REVIEW_POSTED",
+  "REVIEW_RESPONSE",
+  "REVIEW_REMINDER",
+  "COACH_VERIFICATION_PENDING",
+  "COACH_VERIFICATION_REVIEW",
+  "COACH_VERIFICATION_VERIFIED",
+  "COACH_VERIFICATION_REJECTED",
+  "VENUE_APPROVAL_PENDING",
+  "VENUE_APPROVAL_APPROVED",
+  "VENUE_APPROVAL_REJECTED",
+  "VENUE_MARKED_FOR_REVIEW",
+  "ACADEMY_APPROVED",
+  "ACADEMY_REJECTED",
+  "DISPUTE_FILED",
+  "DISPUTE_RESOLVED",
+  "MESSAGE_RECEIVED",
+  "PLAN_CHECKIN",
+  "EXPERIENCE_NUDGE",
+  "RANKING_DIGEST",
+  "OPPORTUNITY_ALERT",
+] as const;
+
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /**
  * "RANKING" is its own category rather than being folded into an existing one.
@@ -92,42 +101,7 @@ const notificationSchema = new Schema<INotification, {}, {}, NotificationQueryHe
     },
     type: {
       type: String,
-      enum: [
-        "FRIEND_REQUEST",
-        "FRIEND_REQUEST_ACCEPTED",
-        "FRIEND_REQUEST_DECLINED",
-        "FRIEND_REMOVED",
-        "BOOKING_INVITATION",
-        "BOOKING_CONFIRMED",
-        "BOOKING_CANCELLED",
-        "BOOKING_STATUS_UPDATED",
-        "BOOKING_REMINDER",
-        "INVITATION_EXPIRY",
-        "PAYMENT_FAILED",
-        "PAYMENT_CONFIRMED",
-        "PAYMENT_REFUND",
-        "PAYMENT_SPLIT_RECEIVED",
-        "REVIEW_POSTED",
-        "REVIEW_RESPONSE",
-        "REVIEW_REMINDER",
-        "COACH_VERIFICATION_PENDING",
-        "COACH_VERIFICATION_REVIEW",
-        "COACH_VERIFICATION_VERIFIED",
-        "COACH_VERIFICATION_REJECTED",
-        "VENUE_APPROVAL_PENDING",
-        "VENUE_APPROVAL_APPROVED",
-        "VENUE_APPROVAL_REJECTED",
-        "VENUE_MARKED_FOR_REVIEW",
-        "ACADEMY_APPROVED",
-        "ACADEMY_REJECTED",
-        "DISPUTE_FILED",
-        "DISPUTE_RESOLVED",
-        "MESSAGE_RECEIVED",
-        "PLAN_CHECKIN",
-        "EXPERIENCE_NUDGE",
-        "RANKING_DIGEST",
-        "OPPORTUNITY_ALERT",
-      ],
+      enum: [...NOTIFICATION_TYPES],
       required: true,
     },
     category: {
