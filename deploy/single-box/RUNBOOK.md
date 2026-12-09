@@ -196,13 +196,16 @@ set `REDIS_ENABLED=true` and `REDIS_URL=redis://redis:6379` in `env/server.env`,
   pub/sub clients do not reconnect on their own, so after a Redis restart also restart the server.
   To turn it off again: `REDIS_ENABLED=false` in `env/server.env` and `docker compose up -d server`.
 
-**Rate limiter caveat (measured 2026-12-10).** The limiter keys on the client IP and defaults to 120
-requests per minute. The Next.js apps render pages on the box and call the API at its public URL, so
-all of those server-side calls reach the API from the box's own public IP and share ONE counter
-(`rl:<box ip>`). Real browsers appear as their own IPs. So the default would start returning 429 to
-page renders for every user at once. Until the limiter can skip the box's own IP, keep
-`API_RATE_LIMIT_MAX_REQUESTS` high (it is `100000`, effectively counting without blocking). Check
-what it sees with `docker compose exec redis redis-cli --scan --pattern 'rl:*'`.
+**Rate limiter (measured and fixed 2026-12-10).** The limiter keys on the client IP. The Next.js apps
+render pages on the box and call the API at its public URL, so all of those server-side calls reach
+it from the box's own public IP and would share one counter, throttling page renders for every user.
+`API_RATE_LIMIT_SKIP_IPS` (comma-separated, exact match) makes listed IPs bypass the limiter; it is
+set to the box's Elastic IP, `15.252.224.188`. If that address ever changes, update it or page renders
+will be throttled. The limit itself is `API_RATE_LIMIT_MAX_REQUESTS=300` per `API_RATE_LIMIT_WINDOW_MS`
+(60 s) per visitor IP; the code default is 120. Verified on the box: calls from the client container
+create no counter, an external visitor is counted per IP, request 301 in a minute gets a 429 with
+`Retry-After: 60`, and `/api/health` is never limited. Inspect with
+`docker compose exec redis redis-cli --scan --pattern 'rl:*'`.
 After a Redis restart the API and limiter recover by themselves (tested: API stayed 200, the
 limiter resumed counting). The Socket.IO adapter clients do not reconnect, so restart the server
 afterwards; single-server broadcasts are expected to still reach local sockets but that is untested.
