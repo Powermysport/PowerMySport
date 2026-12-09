@@ -156,8 +156,45 @@ still serving the old stack.
 - Terminate the Beanstalk environment and its load balancer; delete the `api` ACM certificate,
   and only then the `_053a562c...api` validation CNAME (deleting it first breaks certificate renewal).
 - Consider a 1-year reservation for the instance.
-- Deploy flow becomes: build and push images, then on the box `docker compose pull && docker compose up -d`.
-  The old `npm run deploy` (Beanstalk) no longer applies.
+- The old `npm run deploy` (Beanstalk) no longer applies. See section 11 for the deploy flow.
+
+## 11. Deploying a change (after cutover)
+
+Each app has its own image tag (`SERVER_TAG`, `CLIENT_TAG`, `ADMIN_TAG`, `COMMUNITY_TAG`,
+`CADDY_TAG` in `/opt/pms/.env`), each falling back to `TAG`. Deploy one app by changing only its
+tag, so the other containers are not touched. Use a new tag every time (a date or git SHA), never
+`latest`, so the previous image is still there to roll back to.
+
+1. If the change needs a database migration, run it first (there is one database and it is production).
+2. On your PC, build the changed image with a new tag (section 3) and push it to ECR:
+   `aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin <registry>`
+   then `docker push <registry>/pms-<app>:<tag>`.
+3. On the box (SSM Session Manager), in `/opt/pms`:
+   - Log in to ECR again with the same command. The box's login lasts 12 hours and there is no credential helper.
+   - Set `<APP>_TAG=<new tag>` in `.env`.
+   - `docker compose pull <service>` then `docker compose up -d <service>`.
+   - `docker compose ps` should show it healthy.
+4. Roll back by setting the tag back and running `docker compose up -d <service>`.
+
+Never `docker compose down`, and do not restart every service for a one-app change. Caddy holds
+requests up to 5 s while a container restarts. Avoid restarting the server right at a job tick (`*/5`, hourly).
+
+## 12. Redis (bundled container)
+
+`redis` is a sixth container: `redis:7.4-alpine`, 128 MB limit, `maxmemory 96mb` with `allkeys-lru`,
+persistence off, no published port. It holds only caches and counters (API rate limit, ranking-claim
+and planner caches, Socket.IO fan-out), so a restart starting empty is fine. The server waits for it
+to be healthy before starting.
+
+Turning it on also turns the API rate limiter on for the first time in production. To enable:
+set `REDIS_ENABLED=true` and `REDIS_URL=redis://redis:6379` in `env/server.env`, then
+`docker compose up -d redis server`. Before relying on it, on the box check:
+
+- `docker compose exec redis redis-cli ping` returns `PONG`, and `info memory` stays under the cap.
+- The server logs `redis connected` and requests return normally with correct client IPs (the limiter keys on the IP Caddy forwards).
+- Restart Redis (`docker compose restart redis`) and confirm the API keeps answering. The Socket.IO
+  pub/sub clients do not reconnect on their own, so after a Redis restart also restart the server.
+  To turn it off again: `REDIS_ENABLED=false` in `env/server.env` and `docker compose up -d server`.
 
 ## 10. Not verified (check before cutover)
 

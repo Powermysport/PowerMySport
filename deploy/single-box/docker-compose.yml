@@ -1,4 +1,6 @@
-# Single-instance stack: Caddy + server + client + admin + community.
+# Single-instance stack: Caddy + server + client + admin + community + redis.
+# Image tags: each service uses its own CADDY_TAG / SERVER_TAG / CLIENT_TAG / ADMIN_TAG /
+# COMMUNITY_TAG, falling back to TAG, then "latest". Deploy one app by bumping only its tag.
 # Run from this folder:  docker compose up -d
 # Memory limits and Node heap caps come from the 2026-12 load test (peaks: server ~570 MB,
 # client ~350, community ~310, admin ~230). They are starting points; tune after a week.
@@ -35,7 +37,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.caddy
-    image: ${REGISTRY:-local}/pms-caddy:${TAG:-latest}
+    image: ${REGISTRY:-local}/pms-caddy:${CADDY_TAG:-${TAG:-latest}}
     restart: unless-stopped
     ports:
       - "80:80"
@@ -61,8 +63,11 @@ services:
     build:
       context: ../..
       dockerfile: server/Dockerfile
-    image: ${REGISTRY:-local}/pms-server:${TAG:-latest}
+    image: ${REGISTRY:-local}/pms-server:${SERVER_TAG:-${TAG:-latest}}
     restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
     env_file: ./env/server.env
     environment:
       NODE_ENV: production
@@ -73,6 +78,32 @@ services:
     mem_limit: 700m
     logging: *logging
 
+  # Cache and counters only (rate limits, ranking-claim and planner caches, Socket.IO fan-out).
+  # Nothing here is source of truth, so persistence is off and a restart just starts empty.
+  # Internal network only: no published port. Evicts old keys instead of growing past the cap.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 96mb
+      - --maxmemory-policy
+      - allkeys-lru
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 128m
+    logging: *logging
+
   client:
     <<: *next
     build:
@@ -81,7 +112,7 @@ services:
       args:
         <<: *next-build-args
         APP: client
-    image: ${REGISTRY:-local}/pms-client:${TAG:-latest}
+    image: ${REGISTRY:-local}/pms-client:${CLIENT_TAG:-${TAG:-latest}}
     env_file:
       - path: ./env/client.env
         required: false
@@ -106,7 +137,7 @@ services:
       args:
         <<: *next-build-args
         APP: admin
-    image: ${REGISTRY:-local}/pms-admin:${TAG:-latest}
+    image: ${REGISTRY:-local}/pms-admin:${ADMIN_TAG:-${TAG:-latest}}
     env_file:
       - path: ./env/admin.env
         required: false
@@ -131,7 +162,7 @@ services:
       args:
         <<: *next-build-args
         APP: community
-    image: ${REGISTRY:-local}/pms-community:${TAG:-latest}
+    image: ${REGISTRY:-local}/pms-community:${COMMUNITY_TAG:-${TAG:-latest}}
     env_file:
       - path: ./env/community.env
         required: false
