@@ -196,6 +196,17 @@ set `REDIS_ENABLED=true` and `REDIS_URL=redis://redis:6379` in `env/server.env`,
   pub/sub clients do not reconnect on their own, so after a Redis restart also restart the server.
   To turn it off again: `REDIS_ENABLED=false` in `env/server.env` and `docker compose up -d server`.
 
+**Rate limiter caveat (measured 2026-12-10).** The limiter keys on the client IP and defaults to 120
+requests per minute. The Next.js apps render pages on the box and call the API at its public URL, so
+all of those server-side calls reach the API from the box's own public IP and share ONE counter
+(`rl:<box ip>`). Real browsers appear as their own IPs. So the default would start returning 429 to
+page renders for every user at once. Until the limiter can skip the box's own IP, keep
+`API_RATE_LIMIT_MAX_REQUESTS` high (it is `100000`, effectively counting without blocking). Check
+what it sees with `docker compose exec redis redis-cli --scan --pattern 'rl:*'`.
+After a Redis restart the API and limiter recover by themselves (tested: API stayed 200, the
+limiter resumed counting). The Socket.IO adapter clients do not reconnect, so restart the server
+afterwards; single-server broadcasts are expected to still reach local sockets but that is untested.
+
 ## 10. Not verified (check before cutover)
 
 - Redis: confirmed not used in production, and the load test ran without it.
